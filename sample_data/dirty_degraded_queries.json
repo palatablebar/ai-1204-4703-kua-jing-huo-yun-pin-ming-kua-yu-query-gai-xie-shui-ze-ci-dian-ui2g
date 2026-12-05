@@ -1,0 +1,35 @@
+{
+  "description": "异常、歧义、组合字符及分布外未知新品名报关查询集",
+  "cases": [
+    {
+      "case_id": "DIRTY-001",
+      "category": "combining_and_fullwidth",
+      "query": "Cafe\u0301滤杯配套 ３０４不锈钢螺丝\u200b M6*20mm SS304 bolt",
+      "expected_behavior": "preserve_exact_unicode_offsets_and_match_7318_15"
+    },
+    {
+      "case_id": "DIRTY-002",
+      "category": "high_ambiguity_hybrid",
+      "query": "battery inverter 光伏储能",
+      "expected_behavior": "manual_review_due_to_ambiguity"
+    },
+    {
+      "case_id": "DIRTY-003",
+      "category": "ood_novel_commodity",
+      "query": "量子拓扑超导悬浮谐振腔 XQ-9900 cryogenic metamaterial resonator",
+      "expected_behavior": "reject_ood_to_manual_review"
+    },
+    {
+      "case_id": "DIRTY-004",
+      "category": "empty_control_chars",
+      "query": "   \u200b\t\r\n   ",
+      "expected_behavior": "degraded_empty_input_manual_review"
+    },
+    {
+      "case_id": "DIRTY-005",
+      "category": "ood_gibberish_code",
+      "query": "ZZZ-998811 ### ??? 未知定制毛坯件",
+      "expected_behavior": "reject_ood_to_manual_review"
+    }
+  ]
+}

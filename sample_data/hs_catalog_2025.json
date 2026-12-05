@@ -1,0 +1,193 @@
+{
+  "epoch": {
+    "epoch_id": "HS-2025-CN",
+    "label": "2025年度进出口税则基线词典",
+    "effective_from": "2025-01-01T00:00:00Z",
+    "effective_until": "2026-01-01T00:00:00Z",
+    "status": "ACTIVE",
+    "notes": "2025基线HS税目与中英双语品名映射"
+  },
+  "semantic_axes": [
+    "battery_energy",
+    "fastener_metal",
+    "semiconductor_ic",
+    "computing_device",
+    "automotive_brake",
+    "polymer_container",
+    "apparel_cotton",
+    "power_electronics",
+    "medical_device",
+    "solar_photovoltaic",
+    "thermal_fan",
+    "optical_telecom"
+  ],
+  "synonym_edges": [
+    ["锂离子蓄电池", "锂电池", "zh", "zh", 0.96, "8507.60"],
+    ["锂电池", "lithium-ion accumulator", "zh", "en", 0.94, "8507.60"],
+    ["lithium-ion accumulator", "li-ion battery", "en", "en", 0.98, "8507.60"],
+    ["li-ion battery", "li-ion batt", "en", "abbrev", 0.92, "8507.60"],
+    ["li-ion batt", "锂电芯", "abbrev", "zh", 0.90, "8507.60"],
+    ["不锈钢螺钉", "stainless steel screw", "zh", "en", 0.95, "7318.15"],
+    ["stainless steel screw", "ss304 bolt", "en", "abbrev", 0.91, "7318.15"],
+    ["ss304 bolt", "304不锈钢螺丝", "abbrev", "zh", 0.93, "7318.15"],
+    ["304不锈钢螺丝", "内六角螺钉", "zh", "zh", 0.88, "7318.15"],
+    ["集成电路", "integrated circuit", "zh", "en", 0.97, "8542.31"],
+    ["integrated circuit", "mcu chip", "en", "en", 0.92, "8542.31"],
+    ["mcu chip", "微控制器芯片", "en", "zh", 0.95, "8542.31"],
+    ["微控制器芯片", "ic芯片", "zh", "abbrev", 0.90, "8542.31"],
+    ["便携式笔记本电脑", "laptop computer", "zh", "en", 0.96, "8471.30"],
+    ["laptop computer", "notebook pc", "en", "en", 0.95, "8471.30"],
+    ["notebook pc", "手提电脑", "en", "zh", 0.91, "8471.30"],
+    ["汽车刹车片", "brake pad", "zh", "en", 0.96, "8708.30"],
+    ["brake pad", "disc brake lining", "en", "en", 0.93, "8708.30"],
+    ["disc brake lining", "制动摩擦片", "en", "zh", 0.92, "8708.30"],
+    ["聚酯塑料瓶", "pet bottle", "zh", "en", 0.95, "3923.30"],
+    ["pet bottle", "pet塑料容器", "en", "zh", 0.92, "3923.30"],
+    ["pet塑料容器", "饮料空瓶", "zh", "zh", 0.87, "3923.30"],
+    ["纯棉针织t恤", "cotton t-shirt", "zh", "en", 0.96, "6109.10"],
+    ["cotton t-shirt", "knitted cotton tee", "en", "en", 0.93, "6109.10"],
+    ["knitted cotton tee", "全棉短袖衫", "en", "zh", 0.90, "6109.10"],
+    ["光伏逆变器", "solar inverter", "zh", "en", 0.96, "8504.40"],
+    ["solar inverter", "static converter", "en", "en", 0.92, "8504.40"],
+    ["static converter", "静止式变流器", "en", "zh", 0.94, "8504.40"],
+    ["医用手术镊", "surgical forceps", "zh", "en", 0.95, "9018.90"],
+    ["surgical forceps", "medical clamp", "en", "en", 0.89, "9018.90"],
+    ["单晶硅光伏电池片", "monocrystalline solar cell", "zh", "en", 0.95, "8541.43"],
+    ["monocrystalline solar cell", "pv wafer cell", "en", "abbrev", 0.91, "8541.43"],
+    ["工业轴流散热风扇", "axial cooling fan", "zh", "en", 0.95, "8414.59"],
+    ["axial cooling fan", "dc brushless blower", "en", "en", 0.89, "8414.59"],
+    ["光模块", "optical transceiver", "zh", "en", 0.97, "8517.62"],
+    ["optical transceiver", "sfp+ module", "en", "abbrev", 0.94, "8517.62"],
+    ["sfp+ module", "万兆光收发器", "abbrev", "zh", 0.92, "8517.62"]
+  ],
+  "headings": [
+    {
+      "hs_code": "8507.60",
+      "title_zh": "锂离子蓄电池",
+      "title_en": "Lithium-ion electric accumulators",
+      "duty_rate": 0.08,
+      "keywords": ["锂离子蓄电池", "锂电池", "锂电芯", "lithium-ion", "accumulator", "li-ion", "battery", "batt", "3.7v", "mah", "储能电芯"],
+      "vector": [0.98, 0.02, 0.08, 0.12, 0.01, 0.02, 0.0, 0.25, 0.01, 0.14, 0.02, 0.03]
+    },
+    {
+      "hs_code": "7318.15",
+      "title_zh": "其他螺钉及螺栓（不锈钢及钢铁制）",
+      "title_en": "Other threaded screws and bolts of stainless iron or steel",
+      "duty_rate": 0.06,
+      "keywords": ["不锈钢螺钉", "304不锈钢螺丝", "内六角螺钉", "stainless", "steel", "screw", "bolt", "ss304", "fastener", "m6", "紧固件"],
+      "vector": [0.01, 0.99, 0.02, 0.01, 0.14, 0.02, 0.0, 0.03, 0.04, 0.02, 0.05, 0.01]
+    },
+    {
+      "hs_code": "8542.31",
+      "title_zh": "用作处理器及控制器的电子集成电路",
+      "title_en": "Electronic integrated circuits as processors and controllers",
+      "duty_rate": 0.0,
+      "keywords": ["集成电路", "微控制器芯片", "ic芯片", "integrated", "circuit", "mcu", "chip", "processor", "controller", "arm", "soc"],
+      "vector": [0.06, 0.01, 0.98, 0.32, 0.02, 0.0, 0.0, 0.18, 0.05, 0.08, 0.04, 0.22]
+    },
+    {
+      "hs_code": "8471.30",
+      "title_zh": "重量不超过10千克的便携式自动数据处理设备",
+      "title_en": "Portable automatic data processing machines not exceeding 10kg",
+      "duty_rate": 0.0,
+      "keywords": ["便携式笔记本电脑", "手提电脑", "laptop", "computer", "notebook", "pc", "ultrabook", "14inch", "ssd"],
+      "vector": [0.16, 0.01, 0.34, 0.97, 0.0, 0.02, 0.0, 0.12, 0.02, 0.01, 0.08, 0.14]
+    },
+    {
+      "hs_code": "8708.30",
+      "title_zh": "机动车辆用制动器及其零件",
+      "title_en": "Brakes and servo-brakes and parts thereof for motor vehicles",
+      "duty_rate": 0.06,
+      "keywords": ["汽车刹车片", "制动摩擦片", "brake", "pad", "disc", "lining", "ceramic", "caliper", "车辆制动"],
+      "vector": [0.02, 0.18, 0.02, 0.01, 0.98, 0.01, 0.0, 0.02, 0.0, 0.0, 0.04, 0.0]
+    },
+    {
+      "hs_code": "3923.30",
+      "title_zh": "塑料制坛、瓶及类似品",
+      "title_en": "Carboys, bottles, flasks and similar articles of plastics",
+      "duty_rate": 0.065,
+      "keywords": ["聚酯塑料瓶", "pet塑料容器", "饮料空瓶", "pet", "bottle", "plastic", "flask", "500ml", "包装瓶"],
+      "vector": [0.01, 0.02, 0.0, 0.01, 0.01, 0.99, 0.04, 0.01, 0.06, 0.01, 0.01, 0.0]
+    },
+    {
+      "hs_code": "6109.10",
+      "title_zh": "棉制针织或钩编T恤衫、汗衫",
+      "title_en": "T-shirts, singlets and other vests, knitted or crocheted, of cotton",
+      "duty_rate": 0.12,
+      "keywords": ["纯棉针织t恤", "全棉短袖衫", "cotton", "t-shirt", "knitted", "tee", "apparel", "100%cotton", "针织衫"],
+      "vector": [0.0, 0.0, 0.0, 0.0, 0.0, 0.03, 0.99, 0.0, 0.02, 0.0, 0.0, 0.0]
+    },
+    {
+      "hs_code": "8504.40",
+      "title_zh": "静止式变流器（逆变器与电源适配器）",
+      "title_en": "Static converters including inverters and power adapters",
+      "duty_rate": 0.05,
+      "keywords": ["光伏逆变器", "静止式变流器", "solar", "inverter", "static", "converter", "power", "adapter", "dc-ac", "逆变电源"],
+      "vector": [0.24, 0.02, 0.16, 0.11, 0.02, 0.01, 0.0, 0.97, 0.02, 0.36, 0.06, 0.09]
+    },
+    {
+      "hs_code": "9018.90",
+      "title_zh": "其他医疗、外科、牙科或兽医用仪器及器具",
+      "title_en": "Other instruments and appliances used in medical or surgical sciences",
+      "duty_rate": 0.04,
+      "keywords": ["医用手术镊", "surgical", "forceps", "medical", "clamp", "instrument", "sterile", "外科器械"],
+      "vector": [0.01, 0.11, 0.04, 0.02, 0.0, 0.05, 0.02, 0.02, 0.99, 0.0, 0.01, 0.02]
+    },
+    {
+      "hs_code": "8541.43",
+      "title_zh": "已装在组件内或组装成块的光敏半导体光伏电池",
+      "title_en": "Photovoltaic cells assembled in modules or made up into panels",
+      "duty_rate": 0.0,
+      "keywords": ["单晶硅光伏电池片", "monocrystalline", "solar", "cell", "pv", "wafer", "photovoltaic", "module", "光伏板"],
+      "vector": [0.18, 0.02, 0.19, 0.02, 0.0, 0.02, 0.0, 0.34, 0.0, 0.98, 0.02, 0.05]
+    },
+    {
+      "hs_code": "8414.59",
+      "title_zh": "其他工业风机及散热风扇",
+      "title_en": "Other industrial fans and axial cooling blowers",
+      "duty_rate": 0.08,
+      "keywords": ["工业轴流散热风扇", "axial", "cooling", "fan", "dc", "brushless", "blower", "24v", "机柜风扇"],
+      "vector": [0.03, 0.07, 0.04, 0.12, 0.04, 0.02, 0.0, 0.09, 0.01, 0.03, 0.98, 0.04]
+    },
+    {
+      "hs_code": "8517.62",
+      "title_zh": "接收、转换并发送或再生声音、图像或其他数据的设备（光模块）",
+      "title_en": "Machines for reception, conversion and transmission of data including optical transceivers",
+      "duty_rate": 0.0,
+      "keywords": ["光模块", "万兆光收发器", "optical", "transceiver", "sfp+", "module", "10g", "fiber", "光通信"],
+      "vector": [0.02, 0.01, 0.24, 0.15, 0.0, 0.01, 0.0, 0.08, 0.02, 0.03, 0.05, 0.98]
+    }
+  ],
+  "sample_queries": [
+    {
+      "declaration_id": "DEC-2025-001",
+      "query": "Li-ion电池 3.7V/２０００ｍＡｈ 便携设备用锂电芯",
+      "expected_hs": "8507.60",
+      "channel": "air_express"
+    },
+    {
+      "declaration_id": "DEC-2025-002",
+      "query": "304不锈钢螺丝 M6*20mm SS304 bolt 工业紧固件",
+      "expected_hs": "7318.15",
+      "channel": "ocean_fcl"
+    },
+    {
+      "declaration_id": "DEC-2025-003",
+      "query": "ARM微控制器芯片 MCU chip 工业控制用IC芯片",
+      "expected_hs": "8542.31",
+      "channel": "air_express"
+    },
+    {
+      "declaration_id": "DEC-2025-004",
+      "query": "10G SFP+ module 万兆光收发器 optical transceiver",
+      "expected_hs": "8517.62",
+      "channel": "air_express"
+    },
+    {
+      "declaration_id": "DEC-2025-005",
+      "query": "PET塑料容器 ５００ｍＬ 食品级饮料空瓶 pet bottle",
+      "expected_hs": "3923.30",
+      "channel": "ocean_lcl"
+    }
+  ]
+}

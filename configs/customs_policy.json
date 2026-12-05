@@ -1,0 +1,37 @@
+{
+  "policy_version": "2026.1",
+  "tokenizer": {
+    "preserve_combining_marks": true,
+    "normalize_fullwidth": true,
+    "strip_zero_width": true,
+    "max_token_length": 64
+  },
+  "expansion": {
+    "max_synonyms_per_term": 8,
+    "cross_lingual_decay": 0.85,
+    "abbrev_expansion_weight": 0.9,
+    "exact_term_weight": 1.0,
+    "cache_ttl_seconds": 3600
+  },
+  "ranking": {
+    "bm25_k1": 1.5,
+    "bm25_b": 0.75,
+    "rrf_k": 4.0,
+    "rrf_weight": 0.55,
+    "quantile_weight": 0.45,
+    "lexical_channel_weight": 0.56,
+    "semantic_channel_weight": 0.44,
+    "logit_scale": 8.5,
+    "top_k": 5
+  },
+  "ambiguity_gate": {
+    "default_temperature": 1.35,
+    "min_temperature": 0.25,
+    "max_temperature": 5.0,
+    "min_confidence_auto_pass": 0.58,
+    "min_top2_margin": 0.12,
+    "max_normalized_entropy": 0.78,
+    "ood_min_lexical_coverage": 0.15,
+    "ood_min_semantic_cosine": 0.22
+  }
+}

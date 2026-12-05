@@ -1,0 +1,2 @@
+# Python 3.11 standard library only (zero third-party runtime dependencies)
+# All SQLite persistence, HTTP API, CLI, math/calibration, and unit tests use stdlib modules.

@@ -1,0 +1,55 @@
+{
+  "epoch": {
+    "epoch_id": "HS-2026-CN",
+    "label": "2026年度进出口税则增补词典（含固态电池与碳化硅变流细目）",
+    "effective_from": "2026-01-01T00:00:00Z",
+    "effective_until": "2027-01-01T00:00:00Z",
+    "status": "STAGED",
+    "notes": "2026年度拆分固态锂电芯与SiC高频逆变器术语并更新税率"
+  },
+  "overlapping_conflict_probe": {
+    "epoch_id": "HS-2025-MID-CONFLICT",
+    "label": "2025年中冲突测试纪元",
+    "effective_from": "2025-06-01T00:00:00Z",
+    "effective_until": "2026-03-01T00:00:00Z",
+    "notes": "与 HS-2025-CN 及 HS-2026-CN 均存在生效窗重叠，用于验证冲突拦截"
+  },
+  "added_synonym_edges": [
+    ["固态锂电池", "solid-state li-ion battery", "zh", "en", 0.97, "8507.61"],
+    ["solid-state li-ion battery", "ssb cell", "en", "abbrev", 0.95, "8507.61"],
+    ["ssb cell", "半固态电芯", "abbrev", "zh", 0.93, "8507.61"],
+    ["碳化硅光伏逆变器", "sic solar inverter", "zh", "en", 0.96, "8504.41"],
+    ["sic solar inverter", "sic static converter", "en", "en", 0.94, "8504.41"],
+    ["sic static converter", "碳化硅变流模块", "en", "zh", 0.92, "8504.41"]
+  ],
+  "added_headings": [
+    {
+      "hs_code": "8507.61",
+      "title_zh": "固态及半固态锂离子蓄电池",
+      "title_en": "Solid-state and semi-solid lithium-ion electric accumulators",
+      "duty_rate": 0.05,
+      "keywords": ["固态锂电池", "半固态电芯", "solid-state", "li-ion", "battery", "ssb", "cell", "高能量密度电芯", "3.85v"],
+      "vector": [0.76, 0.01, 0.48, 0.08, 0.02, 0.01, 0.0, 0.42, 0.01, 0.16, 0.02, 0.04]
+    },
+    {
+      "hs_code": "8504.41",
+      "title_zh": "碳化硅功率器件静止式变流器",
+      "title_en": "Silicon carbide static power converters and high-frequency inverters",
+      "duty_rate": 0.03,
+      "keywords": ["碳化硅光伏逆变器", "碳化硅变流模块", "sic", "solar", "inverter", "static", "converter", "silicon-carbide", "高频逆变"],
+      "vector": [0.18, 0.02, 0.62, 0.06, 0.02, 0.01, 0.0, 0.72, 0.01, 0.24, 0.04, 0.12]
+    }
+  ],
+  "transition_queries": [
+    {
+      "declaration_id": "DEC-2026-101",
+      "query": "半固态电芯 SSB cell 3.85V solid-state li-ion battery",
+      "expected_hs_in_2026": "8507.61"
+    },
+    {
+      "declaration_id": "DEC-2026-102",
+      "query": "SiC solar inverter 碳化硅变流模块 1500V高频逆变",
+      "expected_hs_in_2026": "8504.41"
+    }
+  ]
+}

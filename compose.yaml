@@ -1,0 +1,22 @@
+services:
+  freight-hs-query:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "18203:8000"
+    environment:
+      PYTHONPATH: /app/src
+      FREIGHT_HS_DB: /app/data/tariff_vault.sqlite3
+      FREIGHT_HS_POLICY: /app/configs/customs_policy.json
+      FREIGHT_HS_PORT: "8000"
+    volumes:
+      - freight_hs_data:/app/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  freight_hs_data:
