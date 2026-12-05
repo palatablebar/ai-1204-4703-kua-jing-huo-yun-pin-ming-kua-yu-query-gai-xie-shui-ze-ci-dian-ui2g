@@ -178,6 +178,104 @@ class TestEndToEnd(unittest.TestCase):
         act_payload = json.loads(buf_act.getvalue())
         self.assertEqual(act_payload["active_epoch"]["status"], "ACTIVE")
 
+    def test_prefilled_hs_and_physical_limits_through_entry_points(self) -> None:
+        """预填税号提速须核对品名主判；重量/电压超限候选降级；证据落溯源单并可经现有入口检索。"""
+        runtime = FreightHsRuntime(self.db_path)
+        try:
+            runtime.seed_from_sample_data()
+            query = "Li-ion电池 3.7V 便携设备用锂电芯"
+
+            # 1. 预填税号与品名主判严重背离 -> 不可自动放行，追踪单一致
+            st_bad, bad = dispatch_request(
+                runtime,
+                "POST",
+                "/api/rewrite",
+                {"query": query, "declaration_id": "PREF-BAD", "prefilled_hs_code": "7318.15"},
+            )
+            self.assertEqual(st_bad, 200)
+            self.assertEqual(bad["gate_decision"]["decision"], "MANUAL_REVIEW")
+            self.assertIn("PREFILL_NAME_SEVERE_DISAGREE", bad["gate_decision"]["rejection_reasons"])
+            self.assertEqual(bad["ranking"]["prefill_alignment"], "SEVERE_DISAGREE")
+            ev = bad["trace_receipt"]["expansion_evidence"]
+            self.assertEqual(ev["prefilled_hs_codes"], ["7318.15"])
+            self.assertEqual(ev["prefill_alignment"], "SEVERE_DISAGREE")
+
+            # 2. 重量超限 -> 目标税目降级且失去高置信资格，结论转人工复核
+            st_w, w = dispatch_request(
+                runtime,
+                "POST",
+                "/api/rewrite",
+                {
+                    "query": "便携式笔记本电脑 14inch laptop",
+                    "declaration_id": "PHYS-W",
+                    "prefilled": {"weight_kg": 15.0},
+                },
+            )
+            self.assertEqual(st_w, 200)
+            laptop = next(
+                (c for c in w["ranking"]["candidates"] if c["hs_code"] == "8471.30"),
+                None,
+            )
+            # 8471.30 上限 10kg，15kg 越限；若仍在候选中必须降级
+            if laptop is not None:
+                self.assertFalse(laptop["eligible_for_high_confidence"])
+                self.assertTrue(laptop["physical_violations"])
+            self.assertEqual(w["gate_decision"]["decision"], "MANUAL_REVIEW")
+            self.assertIn(
+                "WEIGHT_EXCEEDS_HEADING_LIMIT", " ".join(w["ranking"]["physical_disqualifications"])
+            )
+            self.assertTrue(w["trace_receipt"]["expansion_evidence"]["physical_disqualifications"])
+
+            # 3. 预填税号对齐 + 电压在限内 -> 自动放行（常规件提速）
+            st_ok, ok = dispatch_request(
+                runtime,
+                "POST",
+                "/api/rewrite",
+                {
+                    "query": query,
+                    "declaration_id": "PREF-OK",
+                    "prefilled": {"hs_code": "8507.60", "voltage_v": 3.7},
+                },
+            )
+            self.assertEqual(st_ok, 200)
+            self.assertEqual(ok["gate_decision"]["decision"], "AUTO_PASS")
+            self.assertEqual(ok["gate_decision"]["recommended_hs_code"], "8507.60")
+            self.assertEqual(ok["ranking"]["prefill_alignment"], "ALIGNED")
+
+            # 4. 追踪单可通过既有 GET /api/traces/{id} 入口检索到溯源证据
+            trace_id = bad["trace_id"]
+            st_tr, tr = dispatch_request(runtime, "GET", f"/api/traces/{trace_id}")
+            self.assertEqual(st_tr, 200)
+            self.assertEqual(tr["declaration_id"], "PREF-BAD")
+            self.assertEqual(tr["expansion_evidence"]["prefill_alignment"], "SEVERE_DISAGREE")
+        finally:
+            runtime.close()
+
+    def test_cli_rewrite_prefilled_flags(self) -> None:
+        """CLI rewrite 支持预填税号/重量/电压参数并输出溯源证据。"""
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = cli_main(
+                [
+                    "--db",
+                    str(self.db_path),
+                    "rewrite",
+                    "--seed",
+                    "--query",
+                    "Li-ion电池 3.7V 便携设备用锂电芯",
+                    "--prefilled-hs-code",
+                    "7318.15",
+                    "--weight-kg",
+                    "50",
+                ]
+            )
+        self.assertEqual(rc, 0)
+        payload = json.loads(buf.getvalue())
+        self.assertEqual(payload["gate_decision"]["decision"], "MANUAL_REVIEW")
+        self.assertEqual(payload["ranking"]["prefill_alignment"], "SEVERE_DISAGREE")
+        self.assertIn("PREFILL_NAME_SEVERE_DISAGREE", payload["gate_decision"]["rejection_reasons"])
+        self.assertTrue(payload["ranking"]["physical_disqualifications"])
+
 
 if __name__ == "__main__":
     unittest.main()

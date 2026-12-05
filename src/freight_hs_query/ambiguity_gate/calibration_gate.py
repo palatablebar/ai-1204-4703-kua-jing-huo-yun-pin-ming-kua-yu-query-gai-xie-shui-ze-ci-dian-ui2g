@@ -160,6 +160,9 @@ class CalibrationGateEngine:
                 ood_flagged=True,
                 rejection_reasons=("DEGRADED_NO_CANDIDATES",),
                 calibrated_candidates=(),
+                prefill_alignment=ranking.prefill_alignment,
+                prefill_severe=ranking.prefill_severe,
+                physical_disqualifications=ranking.physical_disqualifications,
             )
 
         calibrated_all = _local_softmax(ranking.all_logits, temp)
@@ -202,20 +205,34 @@ class CalibrationGateEngine:
         if top1_prob < self.config.min_confidence_auto_pass:
             reasons.append("LOW_CALIBRATED_CONFIDENCE")
 
+        # 预填税号与品名主判严重背离时不可自动放行（即便置信度达标也强制转人工复核）
+        if ranking.prefill_severe:
+            reasons.append("PREFILL_NAME_SEVERE_DISAGREE")
+        # Top1 候选物理越限则失去高置信放行资格
+        top_cand = ranking.candidates[0]
+        if not top_cand.eligible_for_high_confidence or top_cand.physical_violations:
+            reasons.append("TOP_CANDIDATE_PHYSICAL_EXCEEDED")
+
         top_hs = calibrated_items[0].hs_code
+        common = dict(
+            temperature_used=temp,
+            calibrated_confidence=top1_prob,
+            top2_margin=margin,
+            normalized_entropy=norm_entropy,
+            ood_flagged=ood_flagged,
+            calibrated_candidates=tuple(calibrated_items),
+            prefill_alignment=ranking.prefill_alignment,
+            prefill_severe=ranking.prefill_severe,
+            physical_disqualifications=ranking.physical_disqualifications,
+        )
         if reasons:
             return GateDecision(
                 decision="MANUAL_REVIEW",
                 requires_manual_review=True,
                 recommended_hs_code=None,
                 top_candidate_hs_code=top_hs,
-                temperature_used=temp,
-                calibrated_confidence=top1_prob,
-                top2_margin=margin,
-                normalized_entropy=norm_entropy,
-                ood_flagged=ood_flagged,
                 rejection_reasons=tuple(reasons),
-                calibrated_candidates=tuple(calibrated_items),
+                **common,
             )
 
         return GateDecision(
@@ -223,11 +240,6 @@ class CalibrationGateEngine:
             requires_manual_review=False,
             recommended_hs_code=top_hs,
             top_candidate_hs_code=top_hs,
-            temperature_used=temp,
-            calibrated_confidence=top1_prob,
-            top2_margin=margin,
-            normalized_entropy=norm_entropy,
-            ood_flagged=False,
             rejection_reasons=(),
-            calibrated_candidates=tuple(calibrated_items),
+            **common,
         )

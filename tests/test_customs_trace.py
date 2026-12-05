@@ -10,7 +10,7 @@ from freight_hs_query.core.tariff_vault import TariffVault
 from freight_hs_query.customs_trace.service import CustomsTraceService
 from freight_hs_query.effective_epoch.contracts import EpochRecord
 from freight_hs_query.heading_ranker.contracts import HeadingCandidate, RankingResult
-from freight_hs_query.token_offsets.contracts import TokenizationResult, TokenSpan
+from freight_hs_query.token_offsets.contracts import SpecFact, TokenizationResult, TokenSpan
 
 
 class TestCustomsTrace(unittest.TestCase):
@@ -177,6 +177,91 @@ class TestCustomsTrace(unittest.TestCase):
         summary_bad = self.service.summarize_epoch_integrity()
         self.assertFalse(summary_bad["all_proofs_consistent"])
         self.assertEqual(summary_bad["total_traces"], 2)
+
+    def test_trace_receipt_records_prefill_and_spec_evidence(self) -> None:
+        """追踪单须落溯源：预填税号、结构化规格事实、对齐结论与物理越限降级依据。"""
+        tok, ep, lat, rank, gate = self._fixtures()
+        spec = SpecFact(
+            kind="weight",
+            value=35.0,
+            unit="kg",
+            normalized_value=35000.0,
+            normalized_unit="g",
+            surface="35.0kg",
+            char_start=-1,
+            char_end=-1,
+            token_index=-1,
+            source="prefill",
+        )
+        lat = ExpansionLattice(
+            raw_query=lat.raw_query,
+            normalized_query=lat.normalized_query,
+            epoch_id=lat.epoch_id,
+            epoch_lock_version=lat.epoch_lock_version,
+            glossary_revision=lat.glossary_revision,
+            glossary_digest=lat.glossary_digest,
+            config_digest=lat.config_digest,
+            cache_status=lat.cache_status,
+            invalidated_entries=lat.invalidated_entries,
+            nodes=lat.nodes,
+            matched_synsets=lat.matched_synsets,
+            hs_hint_weights=lat.hs_hint_weights,
+            lexical_terms=lat.lexical_terms,
+            spec_facts=(spec,),
+            prefilled_hs_codes=("8507.60",),
+        )
+        gate = GateDecision(
+            decision="AUTO_PASS",
+            requires_manual_review=False,
+            recommended_hs_code="8507.60",
+            top_candidate_hs_code="8507.60",
+            temperature_used=1.35,
+            calibrated_confidence=0.82,
+            top2_margin=0.64,
+            normalized_entropy=0.25,
+            ood_flagged=False,
+            rejection_reasons=(),
+            calibrated_candidates=(CalibratedCandidate(1, "8507.60", "锂离子蓄电池", 0.89, 0.82, 6.0),),
+            prefill_alignment="ALIGNED",
+            prefill_severe=False,
+            physical_disqualifications=("7318.15:WEIGHT_EXCEEDS_HEADING_LIMIT",),
+        )
+        receipt = self.service.record_trace("DEC-EVID", tok, ep, lat, rank, gate)
+
+        stored = self.service.get_trace(receipt.trace_id)
+        assert stored is not None
+        ev = stored["expansion_evidence"]
+        self.assertEqual(ev["prefilled_hs_codes"], ["8507.60"])
+        self.assertEqual(ev["prefill_alignment"], "ALIGNED")
+        self.assertEqual(ev["spec_facts"][0]["kind"], "weight")
+        self.assertAlmostEqual(ev["spec_facts"][0]["normalized_value"], 35000.0, places=6)
+        self.assertTrue(ev["physical_disqualifications"])
+
+    def test_severe_prefill_disagreement_forces_manual_review_in_receipt(self) -> None:
+        """即便门控误判放行，追踪单层须对预填严重背离兜底转人工复核。"""
+        tok, ep, lat, rank, gate = self._fixtures()
+        gate = GateDecision(
+            decision="AUTO_PASS",
+            requires_manual_review=False,
+            recommended_hs_code="8507.60",
+            top_candidate_hs_code="8507.60",
+            temperature_used=1.35,
+            calibrated_confidence=0.9,
+            top2_margin=0.7,
+            normalized_entropy=0.2,
+            ood_flagged=False,
+            rejection_reasons=(),
+            calibrated_candidates=(CalibratedCandidate(1, "8507.60", "锂离子蓄电池", 0.9, 0.9, 6.0),),
+            prefill_alignment="SEVERE_DISAGREE",
+            prefill_severe=True,
+            physical_disqualifications=(),
+        )
+        receipt = self.service.record_trace("DEC-SEV", tok, ep, lat, rank, gate)
+
+        self.assertEqual(receipt.decision, "MANUAL_REVIEW")
+        self.assertTrue(receipt.requires_manual_review)
+        self.assertIsNone(receipt.recommended_hs_code)
+        self.assertIn("PREFILL_NAME_SEVERE_DISAGREE", receipt.rejection_reasons)
 
 
 if __name__ == "__main__":

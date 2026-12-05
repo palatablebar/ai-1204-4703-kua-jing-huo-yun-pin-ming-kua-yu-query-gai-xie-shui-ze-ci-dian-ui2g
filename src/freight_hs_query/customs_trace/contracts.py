@@ -49,6 +49,11 @@ class ExpansionEvidence:
     matched_synsets: tuple[str, ...]
     expanded_terms: tuple[str, ...]
     hs_hint_weights: dict[str, float]
+    spec_facts: tuple[dict[str, Any], ...] = field(default_factory=tuple)
+    prefilled_hs_codes: tuple[str, ...] = field(default_factory=tuple)
+    prefill_alignment: str = "ABSENT"
+    prefill_severe: bool = False
+    physical_disqualifications: tuple[str, ...] = field(default_factory=tuple)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -59,6 +64,11 @@ class ExpansionEvidence:
             "matched_synsets": list(self.matched_synsets),
             "expanded_terms": list(self.expanded_terms),
             "hs_hint_weights": {k: round(v, 6) for k, v in sorted(self.hs_hint_weights.items())},
+            "spec_facts": list(self.spec_facts),
+            "prefilled_hs_codes": list(self.prefilled_hs_codes),
+            "prefill_alignment": self.prefill_alignment,
+            "prefill_severe": self.prefill_severe,
+            "physical_disqualifications": list(self.physical_disqualifications),
         }
 
 

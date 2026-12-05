@@ -30,6 +30,9 @@ class HeadingRankerService:
             semantic_channel_weight=float(cfg.get("semantic_channel_weight", 0.48)),
             logit_scale=float(cfg.get("logit_scale", 6.0)),
             top_k=int(cfg.get("top_k", 5)),
+            prefill_aligned_boost=float(cfg.get("prefill_aligned_boost", 0.03)),
+            prefill_severe_gap=float(cfg.get("prefill_severe_gap", 0.18)),
+            physical_demotion_logit_penalty=float(cfg.get("physical_demotion_logit_penalty", 20.0)),
         )
         self._scorer = HybridHeadingScorer(self.config)
 
@@ -45,6 +48,8 @@ class HeadingRankerService:
             weighted_query_terms=lattice.weighted_terms(),
             hs_hint_weights=lattice.hs_hint_weights,
             original_terms=original_terms,
+            spec_facts=lattice.spec_facts,
+            prefilled_hs_codes=lattice.prefilled_hs_codes,
         )
 
     def fuse_channels(

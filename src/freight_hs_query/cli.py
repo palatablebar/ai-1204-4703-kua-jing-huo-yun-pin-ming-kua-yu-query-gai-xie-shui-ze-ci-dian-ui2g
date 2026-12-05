@@ -23,7 +23,9 @@ from freight_hs_query.effective_epoch.service import EffectiveEpochService
 from freight_hs_query.heading_ranker.service import HeadingRankerService
 from freight_hs_query.tariff_glossary.contracts import SynonymEdge
 from freight_hs_query.tariff_glossary.service import TariffGlossaryService
+from freight_hs_query.token_offsets.contracts import SpecFact
 from freight_hs_query.token_offsets.service import TokenOffsetService
+from freight_hs_query.token_offsets.span_tokenizer import spec_fact_from_value
 
 
 def locate_project_root() -> Path:
@@ -139,13 +141,26 @@ class FreightHsRuntime:
         raw_query: str,
         declaration_id: str = "DEC-ADHOC",
         expansion_config: ExpansionConfig | None = None,
+        prefilled_hs_code: str | None = None,
+        prefilled_weight_kg: float | None = None,
+        prefilled_voltage_v: float | None = None,
+        prefilled_hs_codes: tuple[str, ...] | list[str] | None = None,
     ) -> dict[str, Any]:
-        """执行完整链路：切分偏移 -> 纪元绑定双语扩展 -> 异构融合排序 -> 校准拒识 -> 追踪单落库。"""
+        """执行完整链路：切分偏移 -> 纪元绑定双语扩展 -> 异构融合排序 -> 校准拒识 -> 追踪单落库。
+
+        支持报关单货主预填税号与重量/电压规格：预填税号仅作排序提速信号且须与品名主判核对，
+        预填重量/电压参与税目物理上限核验，越限候选降级并失去高置信排位资格。
+        """
         active_epoch = self.epoch_service.get_active_epoch()
+        prefill_codes = self._normalize_prefill_codes(prefilled_hs_code, prefilled_hs_codes)
+        prefill_specs = self._build_prefill_specs(prefilled_weight_kg, prefilled_voltage_v)
+
         token_result, lattice = self.expand_service.expand_query(
             raw_query=raw_query,
             config=expansion_config,
             epoch=active_epoch,
+            prefill_specs=prefill_specs,
+            prefilled_hs_codes=prefill_codes,
         )
         ranking = self.ranker_service.rank_for_lattice(lattice)
         gate_decision = self.gate_service.evaluate_ranking(ranking)
@@ -162,11 +177,39 @@ class FreightHsRuntime:
             "declaration_id": declaration_id,
             "active_epoch": active_epoch.to_dict(),
             "tokenization": token_result.to_dict(),
+            "prefilled_codes": list(prefill_codes),
             "expansion_lattice": lattice.to_dict(),
             "ranking": ranking.to_dict(),
             "gate_decision": gate_decision.to_dict(),
             "trace_receipt": receipt.to_dict(),
         }
+
+    @staticmethod
+    def _normalize_prefill_codes(
+        prefilled_hs_code: str | None,
+        prefilled_hs_codes: tuple[str, ...] | list[str] | None,
+    ) -> tuple[str, ...]:
+        """聚合单值预填税号与列表形式预填税号，去空去重后返回有序元组。"""
+        collected: list[str] = []
+        if prefilled_hs_code:
+            collected.append(str(prefilled_hs_code))
+        if prefilled_hs_codes:
+            collected.extend(str(code) for code in prefilled_hs_codes)
+        normalized = sorted({code.strip() for code in collected if code and code.strip()})
+        return tuple(normalized)
+
+    @staticmethod
+    def _build_prefill_specs(
+        prefilled_weight_kg: float | None,
+        prefilled_voltage_v: float | None,
+    ) -> tuple[SpecFact, ...]:
+        """将报关单预填重量（千克）与电压（伏）转换为统一物理单位的结构化规格事实。"""
+        specs: list[SpecFact] = []
+        if prefilled_weight_kg is not None:
+            specs.append(spec_fact_from_value("weight", float(prefilled_weight_kg), "kg", source="prefill"))
+        if prefilled_voltage_v is not None:
+            specs.append(spec_fact_from_value("voltage", float(prefilled_voltage_v), "v", source="prefill"))
+        return tuple(specs)
 
     def close(self) -> None:
         self.vault.close()
@@ -310,6 +353,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_rew.add_argument("--query", required=True, help="原始报关品名查询文本")
     p_rew.add_argument("--declaration-id", default="DEC-CLI-001", help="报关单编号")
     p_rew.add_argument("--seed", action="store_true", help="若库为空则自动导入内置样例税则")
+    p_rew.add_argument("--prefilled-hs-code", help="货主预填税号（仅作提速信号，须与品名主判核对）")
+    p_rew.add_argument("--weight-kg", type=float, help="报关单预填重量（千克），用于税目物理上限核验")
+    p_rew.add_argument("--voltage-v", type=float, help="报关单预填电压（伏），用于税目物理上限核验")
 
     p_tr = sub.add_parser("trace", help="查询持久化的报关检索追踪单与纪元传播一致性统计")
     p_tr.add_argument("--trace-id", help="指定追踪单编号")
@@ -364,7 +410,13 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "rewrite":
             if args.seed or runtime.vault.get_active_epoch_row() is None:
                 runtime.seed_from_sample_data()
-            result = runtime.process_declaration(args.query, declaration_id=args.declaration_id)
+            result = runtime.process_declaration(
+                args.query,
+                declaration_id=args.declaration_id,
+                prefilled_hs_code=args.prefilled_hs_code,
+                prefilled_weight_kg=args.weight_kg,
+                prefilled_voltage_v=args.voltage_v,
+            )
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return 0
 

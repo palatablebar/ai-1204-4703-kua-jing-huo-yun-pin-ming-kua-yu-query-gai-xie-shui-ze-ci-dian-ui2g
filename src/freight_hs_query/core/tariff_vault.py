@@ -37,6 +37,9 @@ DEFAULT_POLICY: dict[str, Any] = {
         "semantic_channel_weight": 0.48,
         "logit_scale": 6.0,
         "top_k": 5,
+        "prefill_aligned_boost": 0.03,
+        "prefill_severe_gap": 0.18,
+        "physical_demotion_logit_penalty": 20.0,
     },
     "ambiguity_gate": {
         "default_temperature": 1.35,
@@ -60,6 +63,16 @@ def compute_digest(payload: Any) -> str:
     """对任意 JSON 可序列化对象计算稳定 SHA-256 摘要前 16 位。"""
     canonical = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
+
+
+def _optional_float(value: Any) -> float | None:
+    """将可缺省的物理上限数值转换为 float，空值或非数值返回 None。"""
+    if value is None or value == "":
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
 
 
 def load_policy_config(policy_path: str | Path | None = None) -> dict[str, Any]:
@@ -124,6 +137,8 @@ CREATE TABLE IF NOT EXISTS hs_headings (
     duty_rate REAL NOT NULL,
     keywords_json TEXT NOT NULL,
     vector_json TEXT NOT NULL,
+    max_weight_kg REAL,
+    max_voltage_v REAL,
     PRIMARY KEY (epoch_id, hs_code)
 );
 
@@ -191,7 +206,19 @@ class TariffVault:
                 self._conn.execute("PRAGMA journal_mode = WAL;")
             self._conn.execute("PRAGMA synchronous = NORMAL;")
             self._conn.executescript(SCHEMA_SQL)
+            self._migrate_schema()
             self._conn.commit()
+
+    def _migrate_schema(self) -> None:
+        """为既有数据库文件补齐物理上限列（幂等 ALTER），兼容历史快照升级。"""
+        existing_cols = {
+            str(row["name"])
+            for row in self._conn.execute("PRAGMA table_info(hs_headings)").fetchall()
+        }
+        if "max_weight_kg" not in existing_cols:
+            self._conn.execute("ALTER TABLE hs_headings ADD COLUMN max_weight_kg REAL")
+        if "max_voltage_v" not in existing_cols:
+            self._conn.execute("ALTER TABLE hs_headings ADD COLUMN max_voltage_v REAL")
 
     def journal_mode(self) -> str:
         """返回当前 SQLite 日志模式（文件数据库下为 wal）。"""
@@ -256,14 +283,17 @@ class TariffVault:
                 conn.execute(
                     """
                     INSERT INTO hs_headings (
-                        epoch_id, hs_code, title_zh, title_en, duty_rate, keywords_json, vector_json
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                        epoch_id, hs_code, title_zh, title_en, duty_rate,
+                        keywords_json, vector_json, max_weight_kg, max_voltage_v
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(epoch_id, hs_code) DO UPDATE SET
                         title_zh = excluded.title_zh,
                         title_en = excluded.title_en,
                         duty_rate = excluded.duty_rate,
                         keywords_json = excluded.keywords_json,
-                        vector_json = excluded.vector_json
+                        vector_json = excluded.vector_json,
+                        max_weight_kg = excluded.max_weight_kg,
+                        max_voltage_v = excluded.max_voltage_v
                     """,
                     (
                         epoch_id,
@@ -273,6 +303,8 @@ class TariffVault:
                         float(item.get("duty_rate", 0.0)),
                         json.dumps(list(item.get("keywords", [])), ensure_ascii=False),
                         json.dumps([float(v) for v in item.get("vector", [])]),
+                        _optional_float(item.get("max_weight_kg")),
+                        _optional_float(item.get("max_voltage_v")),
                     ),
                 )
         return len(headings)
@@ -283,9 +315,11 @@ class TariffVault:
             cur_h = conn.execute(
                 """
                 INSERT OR IGNORE INTO hs_headings (
-                    epoch_id, hs_code, title_zh, title_en, duty_rate, keywords_json, vector_json
+                    epoch_id, hs_code, title_zh, title_en, duty_rate,
+                    keywords_json, vector_json, max_weight_kg, max_voltage_v
                 )
-                SELECT ?, hs_code, title_zh, title_en, duty_rate, keywords_json, vector_json
+                SELECT ?, hs_code, title_zh, title_en, duty_rate,
+                       keywords_json, vector_json, max_weight_kg, max_voltage_v
                 FROM hs_headings WHERE epoch_id = ?
                 """,
                 (target_epoch_id, source_epoch_id),

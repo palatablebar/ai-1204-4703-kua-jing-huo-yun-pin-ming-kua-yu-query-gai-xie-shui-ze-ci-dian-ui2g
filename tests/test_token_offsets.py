@@ -86,6 +86,40 @@ class TestTokenOffsets(unittest.TestCase):
         for span in result.spans:
             self.assertEqual(raw[span.char_start : span.char_end], span.surface)
 
+    def test_structured_spec_facts_extraction_and_prefill_hs_codes(self) -> None:
+        """结构化抽取重量/电压规格事实并保留原文偏移；同时识别预填税号片段。"""
+        raw = "Li-ion电池 3.7V/２０００ｍＡｈ 15kg 8507.60 便携设备用锂电芯"
+        result = self.service.tokenize(raw)
+
+        self.assertTrue(result.offsets_verified)
+        self.assertEqual(result.prefilled_hs_codes, ("8507.60",))
+        by_kind = {(f.kind, f.surface): f for f in result.spec_facts}
+        weight = by_kind[("weight", "15kg")]
+        voltage = by_kind[("voltage", "3.7V")]
+        self.assertAlmostEqual(weight.normalized_value, 15000.0, places=6)  # 归一到克
+        self.assertEqual(weight.normalized_unit, "g")
+        self.assertAlmostEqual(voltage.normalized_value, 3.7, places=6)
+        self.assertEqual(voltage.normalized_unit, "v")
+        # 规格事实偏移必须精确回切原文
+        for fact in (weight, voltage):
+            self.assertEqual(raw[fact.char_start : fact.char_end], fact.surface)
+
+    def test_prefill_spec_value_normalization(self) -> None:
+        """预填重量/电压转换为统一物理单位（千克->克，伏->伏）且拒绝非法单位。"""
+        from freight_hs_query.token_offsets.span_tokenizer import spec_fact_from_value
+
+        w = spec_fact_from_value("weight", 2.5, "kg")
+        v = spec_fact_from_value("voltage", 48.0, "v")
+        mv = spec_fact_from_value("voltage", 1200.0, "mv")
+        self.assertAlmostEqual(w.normalized_value, 2500.0, places=6)
+        self.assertEqual(w.normalized_unit, "g")
+        self.assertEqual(v.normalized_unit, "v")
+        self.assertAlmostEqual(mv.normalized_value, 1.2, places=6)
+        with self.assertRaises(ValueError):
+            spec_fact_from_value("weight", 1.0, "v")
+        with self.assertRaises(ValueError):
+            spec_fact_from_value("voltage", float("nan"), "v")
+
 
 if __name__ == "__main__":
     unittest.main()

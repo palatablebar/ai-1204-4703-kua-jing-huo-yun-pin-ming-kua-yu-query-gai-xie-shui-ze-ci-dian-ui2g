@@ -19,6 +19,9 @@ class RankingConfig:
     semantic_channel_weight: float = 0.48
     logit_scale: float = 6.0
     top_k: int = 5
+    prefill_aligned_boost: float = 0.03
+    prefill_severe_gap: float = 0.18
+    physical_demotion_logit_penalty: float = 20.0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -31,6 +34,9 @@ class RankingConfig:
             "semantic_channel_weight": self.semantic_channel_weight,
             "logit_scale": self.logit_scale,
             "top_k": self.top_k,
+            "prefill_aligned_boost": self.prefill_aligned_boost,
+            "prefill_severe_gap": self.prefill_severe_gap,
+            "physical_demotion_logit_penalty": self.physical_demotion_logit_penalty,
         }
 
 
@@ -53,6 +59,12 @@ class HeadingCandidate:
     fused_logit: float
     raw_probability: float
     matched_terms: tuple[str, ...] = field(default_factory=tuple)
+    max_weight_kg: float | None = None
+    max_voltage_v: float | None = None
+    physical_violations: tuple[str, ...] = field(default_factory=tuple)
+    eligible_for_high_confidence: bool = True
+    demotion_reasons: tuple[str, ...] = field(default_factory=tuple)
+    prefill_role: str = "none"
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -71,6 +83,12 @@ class HeadingCandidate:
             "fused_logit": round(self.fused_logit, 6),
             "raw_probability": round(self.raw_probability, 6),
             "matched_terms": list(self.matched_terms),
+            "max_weight_kg": self.max_weight_kg,
+            "max_voltage_v": self.max_voltage_v,
+            "physical_violations": list(self.physical_violations),
+            "eligible_for_high_confidence": self.eligible_for_high_confidence,
+            "demotion_reasons": list(self.demotion_reasons),
+            "prefill_role": self.prefill_role,
         }
 
 
@@ -86,6 +104,14 @@ class RankingResult:
     logsumexp_value: float
     candidates: tuple[HeadingCandidate, ...]
     all_logits: tuple[float, ...]
+    prefilled_hs_codes: tuple[str, ...] = field(default_factory=tuple)
+    prefill_alignment: str = "ABSENT"
+    prefill_name_relevance: float | None = None
+    top_candidate_name_relevance: float | None = None
+    prefill_semantic_cosine: float | None = None
+    prefill_severe: bool = False
+    spec_facts: tuple[dict[str, Any], ...] = field(default_factory=tuple)
+    physical_disqualifications: tuple[str, ...] = field(default_factory=tuple)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -95,5 +121,13 @@ class RankingResult:
             "max_bm25_score": round(self.max_bm25_score, 6),
             "max_semantic_cosine": round(self.max_semantic_cosine, 6),
             "logsumexp_value": round(self.logsumexp_value, 6),
+            "prefilled_hs_codes": list(self.prefilled_hs_codes),
+            "prefill_alignment": self.prefill_alignment,
+            "prefill_name_relevance": self.prefill_name_relevance,
+            "top_candidate_name_relevance": self.top_candidate_name_relevance,
+            "prefill_semantic_cosine": self.prefill_semantic_cosine,
+            "prefill_severe": self.prefill_severe,
+            "spec_facts": list(self.spec_facts),
+            "physical_disqualifications": list(self.physical_disqualifications),
             "candidates": [cand.to_dict() for cand in self.candidates],
         }

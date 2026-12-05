@@ -67,7 +67,9 @@
       "title_en": "Lithium-ion electric accumulators",
       "duty_rate": 0.08,
       "keywords": ["锂离子蓄电池", "锂电池", "锂电芯", "lithium-ion", "accumulator", "li-ion", "battery", "batt", "3.7v", "mah", "储能电芯"],
-      "vector": [0.98, 0.02, 0.08, 0.12, 0.01, 0.02, 0.0, 0.25, 0.01, 0.14, 0.02, 0.03]
+      "vector": [0.98, 0.02, 0.08, 0.12, 0.01, 0.02, 0.0, 0.25, 0.01, 0.14, 0.02, 0.03],
+      "max_weight_kg": 30.0,
+      "max_voltage_v": 60.0
     },
     {
       "hs_code": "7318.15",
@@ -75,7 +77,8 @@
       "title_en": "Other threaded screws and bolts of stainless iron or steel",
       "duty_rate": 0.06,
       "keywords": ["不锈钢螺钉", "304不锈钢螺丝", "内六角螺钉", "stainless", "steel", "screw", "bolt", "ss304", "fastener", "m6", "紧固件"],
-      "vector": [0.01, 0.99, 0.02, 0.01, 0.14, 0.02, 0.0, 0.03, 0.04, 0.02, 0.05, 0.01]
+      "vector": [0.01, 0.99, 0.02, 0.01, 0.14, 0.02, 0.0, 0.03, 0.04, 0.02, 0.05, 0.01],
+      "max_weight_kg": 500.0
     },
     {
       "hs_code": "8542.31",
@@ -83,7 +86,9 @@
       "title_en": "Electronic integrated circuits as processors and controllers",
       "duty_rate": 0.0,
       "keywords": ["集成电路", "微控制器芯片", "ic芯片", "integrated", "circuit", "mcu", "chip", "processor", "controller", "arm", "soc"],
-      "vector": [0.06, 0.01, 0.98, 0.32, 0.02, 0.0, 0.0, 0.18, 0.05, 0.08, 0.04, 0.22]
+      "vector": [0.06, 0.01, 0.98, 0.32, 0.02, 0.0, 0.0, 0.18, 0.05, 0.08, 0.04, 0.22],
+      "max_weight_kg": 5.0,
+      "max_voltage_v": 36.0
     },
     {
       "hs_code": "8471.30",
@@ -91,7 +96,8 @@
       "title_en": "Portable automatic data processing machines not exceeding 10kg",
       "duty_rate": 0.0,
       "keywords": ["便携式笔记本电脑", "手提电脑", "laptop", "computer", "notebook", "pc", "ultrabook", "14inch", "ssd"],
-      "vector": [0.16, 0.01, 0.34, 0.97, 0.0, 0.02, 0.0, 0.12, 0.02, 0.01, 0.08, 0.14]
+      "vector": [0.16, 0.01, 0.34, 0.97, 0.0, 0.02, 0.0, 0.12, 0.02, 0.01, 0.08, 0.14],
+      "max_weight_kg": 10.0
     },
     {
       "hs_code": "8708.30",
@@ -99,7 +105,8 @@
       "title_en": "Brakes and servo-brakes and parts thereof for motor vehicles",
       "duty_rate": 0.06,
       "keywords": ["汽车刹车片", "制动摩擦片", "brake", "pad", "disc", "lining", "ceramic", "caliper", "车辆制动"],
-      "vector": [0.02, 0.18, 0.02, 0.01, 0.98, 0.01, 0.0, 0.02, 0.0, 0.0, 0.04, 0.0]
+      "vector": [0.02, 0.18, 0.02, 0.01, 0.98, 0.01, 0.0, 0.02, 0.0, 0.0, 0.04, 0.0],
+      "max_weight_kg": 300.0
     },
     {
       "hs_code": "3923.30",
@@ -107,7 +114,8 @@
       "title_en": "Carboys, bottles, flasks and similar articles of plastics",
       "duty_rate": 0.065,
       "keywords": ["聚酯塑料瓶", "pet塑料容器", "饮料空瓶", "pet", "bottle", "plastic", "flask", "500ml", "包装瓶"],
-      "vector": [0.01, 0.02, 0.0, 0.01, 0.01, 0.99, 0.04, 0.01, 0.06, 0.01, 0.01, 0.0]
+      "vector": [0.01, 0.02, 0.0, 0.01, 0.01, 0.99, 0.04, 0.01, 0.06, 0.01, 0.01, 0.0],
+      "max_weight_kg": 25.0
     },
     {
       "hs_code": "6109.10",
@@ -115,7 +123,8 @@
       "title_en": "T-shirts, singlets and other vests, knitted or crocheted, of cotton",
       "duty_rate": 0.12,
       "keywords": ["纯棉针织t恤", "全棉短袖衫", "cotton", "t-shirt", "knitted", "tee", "apparel", "100%cotton", "针织衫"],
-      "vector": [0.0, 0.0, 0.0, 0.0, 0.0, 0.03, 0.99, 0.0, 0.02, 0.0, 0.0, 0.0]
+      "vector": [0.0, 0.0, 0.0, 0.0, 0.0, 0.03, 0.99, 0.0, 0.02, 0.0, 0.0, 0.0],
+      "max_weight_kg": 5.0
     },
     {
       "hs_code": "8504.40",
@@ -123,7 +132,9 @@
       "title_en": "Static converters including inverters and power adapters",
       "duty_rate": 0.05,
       "keywords": ["光伏逆变器", "静止式变流器", "solar", "inverter", "static", "converter", "power", "adapter", "dc-ac", "逆变电源"],
-      "vector": [0.24, 0.02, 0.16, 0.11, 0.02, 0.01, 0.0, 0.97, 0.02, 0.36, 0.06, 0.09]
+      "vector": [0.24, 0.02, 0.16, 0.11, 0.02, 0.01, 0.0, 0.97, 0.02, 0.36, 0.06, 0.09],
+      "max_weight_kg": 80.0,
+      "max_voltage_v": 1000.0
     },
     {
       "hs_code": "9018.90",
@@ -131,7 +142,8 @@
       "title_en": "Other instruments and appliances used in medical or surgical sciences",
       "duty_rate": 0.04,
       "keywords": ["医用手术镊", "surgical", "forceps", "medical", "clamp", "instrument", "sterile", "外科器械"],
-      "vector": [0.01, 0.11, 0.04, 0.02, 0.0, 0.05, 0.02, 0.02, 0.99, 0.0, 0.01, 0.02]
+      "vector": [0.01, 0.11, 0.04, 0.02, 0.0, 0.05, 0.02, 0.02, 0.99, 0.0, 0.01, 0.02],
+      "max_weight_kg": 50.0
     },
     {
       "hs_code": "8541.43",
@@ -139,7 +151,8 @@
       "title_en": "Photovoltaic cells assembled in modules or made up into panels",
       "duty_rate": 0.0,
       "keywords": ["单晶硅光伏电池片", "monocrystalline", "solar", "cell", "pv", "wafer", "photovoltaic", "module", "光伏板"],
-      "vector": [0.18, 0.02, 0.19, 0.02, 0.0, 0.02, 0.0, 0.34, 0.0, 0.98, 0.02, 0.05]
+      "vector": [0.18, 0.02, 0.19, 0.02, 0.0, 0.02, 0.0, 0.34, 0.0, 0.98, 0.02, 0.05],
+      "max_weight_kg": 100.0
     },
     {
       "hs_code": "8414.59",
@@ -147,7 +160,9 @@
       "title_en": "Other industrial fans and axial cooling blowers",
       "duty_rate": 0.08,
       "keywords": ["工业轴流散热风扇", "axial", "cooling", "fan", "dc", "brushless", "blower", "24v", "机柜风扇"],
-      "vector": [0.03, 0.07, 0.04, 0.12, 0.04, 0.02, 0.0, 0.09, 0.01, 0.03, 0.98, 0.04]
+      "vector": [0.03, 0.07, 0.04, 0.12, 0.04, 0.02, 0.0, 0.09, 0.01, 0.03, 0.98, 0.04],
+      "max_weight_kg": 40.0,
+      "max_voltage_v": 48.0
     },
     {
       "hs_code": "8517.62",
@@ -155,7 +170,9 @@
       "title_en": "Machines for reception, conversion and transmission of data including optical transceivers",
       "duty_rate": 0.0,
       "keywords": ["光模块", "万兆光收发器", "optical", "transceiver", "sfp+", "module", "10g", "fiber", "光通信"],
-      "vector": [0.02, 0.01, 0.24, 0.15, 0.0, 0.01, 0.0, 0.08, 0.02, 0.03, 0.05, 0.98]
+      "vector": [0.02, 0.01, 0.24, 0.15, 0.0, 0.01, 0.0, 0.08, 0.02, 0.03, 0.05, 0.98],
+      "max_weight_kg": 8.0,
+      "max_voltage_v": 48.0
     }
   ],
   "sample_queries": [

@@ -131,6 +131,62 @@ class TestAmbiguityGate(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.service.evaluate_ranking(ranking, temperature=-0.5)
 
+    def _with_controls(
+        self,
+        base: RankingResult,
+        *,
+        prefill_severe: bool,
+        top_physical_violation: bool,
+    ) -> RankingResult:
+        cands = list(base.candidates)
+        if top_physical_violation and cands:
+            cands[0] = HeadingCandidate(
+                **{
+                    **{f: getattr(cands[0], f) for f in cands[0].__dataclass_fields__},
+                    "physical_violations": ("WEIGHT_EXCEEDS_HEADING_LIMIT",),
+                    "eligible_for_high_confidence": False,
+                }
+            )
+        return RankingResult(
+            epoch_id=base.epoch_id,
+            total_headings_evaluated=base.total_headings_evaluated,
+            lexical_coverage=base.lexical_coverage,
+            max_bm25_score=base.max_bm25_score,
+            max_semantic_cosine=base.max_semantic_cosine,
+            logsumexp_value=base.logsumexp_value,
+            candidates=tuple(cands),
+            all_logits=base.all_logits,
+            prefill_alignment="SEVERE_DISAGREE" if prefill_severe else "ABSENT",
+            prefill_severe=prefill_severe,
+            physical_disqualifications=(
+                ("TOP:WEIGHT_EXCEEDS_HEADING_LIMIT",) if top_physical_violation else ()
+            ),
+            spec_facts=(),
+        )
+
+    def test_prefill_severe_disagreement_blocks_auto_pass(self) -> None:
+        """预填税号与品名主判严重背离时，即便置信度极高也不可自动放行。"""
+        clear = _make_ranking((6.2, 1.5, 1.0, 0.4, 0.1), 0.85, 4.8, 0.96)
+        blocked = self._with_controls(clear, prefill_severe=True, top_physical_violation=False)
+        decision = self.service.evaluate_ranking(blocked, temperature=1.35)
+
+        self.assertEqual(decision.decision, "MANUAL_REVIEW")
+        self.assertIsNone(decision.recommended_hs_code)
+        self.assertIn("PREFILL_NAME_SEVERE_DISAGREE", decision.rejection_reasons)
+        self.assertTrue(decision.prefill_severe)
+        self.assertEqual(decision.prefill_alignment, "SEVERE_DISAGREE")
+
+    def test_top_candidate_physical_exceeded_blocks_high_confidence(self) -> None:
+        """Top1 候选物理越限（失去高置信资格）时必须转人工复核。"""
+        clear = _make_ranking((6.2, 1.5, 1.0, 0.4, 0.1), 0.85, 4.8, 0.96)
+        blocked = self._with_controls(clear, prefill_severe=False, top_physical_violation=True)
+        decision = self.service.evaluate_ranking(blocked, temperature=1.35)
+
+        self.assertEqual(decision.decision, "MANUAL_REVIEW")
+        self.assertIsNone(decision.recommended_hs_code)
+        self.assertIn("TOP_CANDIDATE_PHYSICAL_EXCEEDED", decision.rejection_reasons)
+        self.assertTrue(decision.physical_disqualifications)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import math
 import re
 import unicodedata
 
 from freight_hs_query.token_offsets.contracts import (
+    SpecFact,
     TokenizationOptions,
     TokenizationResult,
     TokenSpan,
@@ -26,6 +28,83 @@ HS_FRAGMENT_RE = re.compile(r"^\d{4}(?:\.\d{2}(?:\.\d{2})?)?$")
 SPEC_PATTERN_RE = re.compile(
     r"^(?:[mM]\d+(?:[*xX×]\d+(?:\.\d+)?(?:mm|cm)?)?|\d+(?:\.\d+)?(?:[a-zA-Z%]+)(?:[*xX×]\d+(?:\.\d+)?[a-zA-Z]*)?)$"
 )
+
+# 结构化物理规格数值解析：<数字><单位>，优先取最长单位避免 mA 被拆成 m + a
+_SPEC_VALUE_RE = re.compile(r"^(?P<num>\d+(?:\.\d+)?)(?P<unit>[a-zA-Z%]+)$")
+_WEIGHT_UNIT_FACTORS: dict[str, tuple[str, float]] = {
+    # 统一归一到克（g）
+    "mg": ("g", 0.001),
+    "g": ("g", 1.0),
+    "kg": ("g", 1000.0),
+    "t": ("g", 1_000_000.0),
+}
+_VOLTAGE_UNIT_FACTORS: dict[str, tuple[str, float]] = {
+    # 统一归一到伏（v）
+    "mv": ("v", 0.001),
+    "v": ("v", 1.0),
+    "kv": ("v", 1000.0),
+}
+
+
+def extract_spec_facts(spans: tuple[TokenSpan, ...]) -> tuple[SpecFact, ...]:
+    """从已切分词元中结构化抽取重量与电压事实，保留各自原文偏移（不将规格当普通词展开）。"""
+    facts: list[SpecFact] = []
+    for span in spans:
+        match = _SPEC_VALUE_RE.match(span.normalized)
+        if match is None:
+            continue
+        unit = match.group("unit").lower()
+        if unit in _WEIGHT_UNIT_FACTORS:
+            kind = "weight"
+            norm_unit, factor = _WEIGHT_UNIT_FACTORS[unit]
+        elif unit in _VOLTAGE_UNIT_FACTORS:
+            kind = "voltage"
+            norm_unit, factor = _VOLTAGE_UNIT_FACTORS[unit]
+        else:
+            continue
+        value = float(match.group("num"))
+        if not math.isfinite(value):
+            continue
+        facts.append(
+            SpecFact(
+                kind=kind,
+                value=value,
+                unit=unit,
+                normalized_value=round(value * factor, 9),
+                normalized_unit=norm_unit,
+                surface=span.surface,
+                char_start=span.char_start,
+                char_end=span.char_end,
+                token_index=span.token_index,
+                source="query",
+            )
+        )
+    return tuple(facts)
+
+
+def spec_fact_from_value(kind: str, value: float, unit: str, source: str = "prefill") -> SpecFact:
+    """将报关单预填税号旁附带的结构化规格（如重量/电压）转为带统一物理单位的 SpecFact。"""
+    unit = unit.strip().lower()
+    if kind == "weight" and unit in _WEIGHT_UNIT_FACTORS:
+        norm_unit, factor = _WEIGHT_UNIT_FACTORS[unit]
+    elif kind == "voltage" and unit in _VOLTAGE_UNIT_FACTORS:
+        norm_unit, factor = _VOLTAGE_UNIT_FACTORS[unit]
+    else:
+        raise ValueError(f"Unsupported spec kind/unit: {kind}/{unit}")
+    if not math.isfinite(float(value)):
+        raise ValueError(f"Non-finite spec value for {kind}: {value}")
+    return SpecFact(
+        kind=kind,
+        value=float(value),
+        unit=unit,
+        normalized_value=round(float(value) * factor, 9),
+        normalized_unit=norm_unit,
+        surface=f"{value}{unit}",
+        char_start=-1,
+        char_end=-1,
+        token_index=-1,
+        source=source,
+    )
 
 
 def _is_cjk(ch: str) -> bool:
@@ -211,6 +290,10 @@ class SpanTokenizer:
 
         verified = all(span.verify_against(raw_text) for span in spans)
         normalized_query = " ".join(span.normalized for span in spans)
+        spec_facts = extract_spec_facts(tuple(spans))
+        prefilled_hs_codes = tuple(
+            sorted({span.normalized for span in spans if span.kind == "hs_code"})
+        )
         return TokenizationResult(
             raw_text=raw_text,
             normalized_query=normalized_query,
@@ -219,4 +302,6 @@ class SpanTokenizer:
             warnings=tuple(warnings),
             combining_clusters_preserved=combining_preserved,
             fullwidth_tokens_normalized=fullwidth_count,
+            spec_facts=spec_facts,
+            prefilled_hs_codes=prefilled_hs_codes,
         )

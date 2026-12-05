@@ -27,6 +27,51 @@ class TokenizationOptions:
 
 
 @dataclass(frozen=True)
+class SpecFact:
+    """报关品名中结构化抽取出的重量/电压等物理规格事实及其原文偏移。"""
+
+    kind: str
+    value: float
+    unit: str
+    normalized_value: float
+    normalized_unit: str
+    surface: str
+    char_start: int
+    char_end: int
+    token_index: int
+    source: str = "query"
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "kind": self.kind,
+            "value": round(self.value, 6),
+            "unit": self.unit,
+            "normalized_value": round(self.normalized_value, 6),
+            "normalized_unit": self.normalized_unit,
+            "surface": self.surface,
+            "char_start": self.char_start,
+            "char_end": self.char_end,
+            "token_index": self.token_index,
+            "source": self.source,
+        }
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> "SpecFact":
+        return cls(
+            kind=str(payload["kind"]),
+            value=float(payload["value"]),
+            unit=str(payload["unit"]),
+            normalized_value=float(payload["normalized_value"]),
+            normalized_unit=str(payload["normalized_unit"]),
+            surface=str(payload["surface"]),
+            char_start=int(payload["char_start"]),
+            char_end=int(payload["char_end"]),
+            token_index=int(payload["token_index"]),
+            source=str(payload.get("source", "query")),
+        )
+
+
+@dataclass(frozen=True)
 class TokenSpan:
     """单个报关品名词元及其在原始字符串中的精确字符偏移区间 [char_start, char_end)。"""
 
@@ -71,6 +116,8 @@ class TokenizationResult:
     warnings: tuple[str, ...] = field(default_factory=tuple)
     combining_clusters_preserved: int = 0
     fullwidth_tokens_normalized: int = 0
+    spec_facts: tuple[SpecFact, ...] = field(default_factory=tuple)
+    prefilled_hs_codes: tuple[str, ...] = field(default_factory=tuple)
 
     @property
     def normalized_terms(self) -> tuple[str, ...]:
@@ -86,4 +133,6 @@ class TokenizationResult:
             "warnings": list(self.warnings),
             "combining_clusters_preserved": self.combining_clusters_preserved,
             "fullwidth_tokens_normalized": self.fullwidth_tokens_normalized,
+            "spec_facts": [fact.to_dict() for fact in self.spec_facts],
+            "prefilled_hs_codes": list(self.prefilled_hs_codes),
         }

@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from freight_hs_query.token_offsets.contracts import SpecFact
+
 
 @dataclass(frozen=True)
 class ExpansionConfig:
@@ -79,6 +81,8 @@ class ExpansionLattice:
     matched_synsets: tuple[str, ...]
     hs_hint_weights: dict[str, float]
     lexical_terms: tuple[str, ...]
+    spec_facts: tuple[SpecFact, ...] = field(default_factory=tuple)
+    prefilled_hs_codes: tuple[str, ...] = field(default_factory=tuple)
 
     def weighted_terms(self) -> dict[str, float]:
         """返回去重后的扩展词项最大权重映射，供下游检索打分使用。"""
@@ -104,6 +108,8 @@ class ExpansionLattice:
             "matched_synsets": list(self.matched_synsets),
             "hs_hint_weights": {k: round(v, 6) for k, v in sorted(self.hs_hint_weights.items())},
             "lexical_terms": list(self.lexical_terms),
+            "spec_facts": [fact.to_dict() for fact in self.spec_facts],
+            "prefilled_hs_codes": list(self.prefilled_hs_codes),
         }
 
     @classmethod
@@ -129,4 +135,6 @@ class ExpansionLattice:
             matched_synsets=tuple(str(s) for s in payload.get("matched_synsets", [])),
             hs_hint_weights={str(k): float(v) for k, v in payload.get("hs_hint_weights", {}).items()},
             lexical_terms=tuple(str(t) for t in payload.get("lexical_terms", [])),
+            spec_facts=tuple(SpecFact.from_dict(item) for item in payload.get("spec_facts", [])),
+            prefilled_hs_codes=tuple(str(c) for c in payload.get("prefilled_hs_codes", [])),
         )

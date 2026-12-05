@@ -30,8 +30,9 @@ def compute_cache_key(
     glossary_revision: int,
     glossary_digest: str,
     config_digest: str,
+    spec_facts_digest: str = "",
 ) -> str:
-    """组合查询串、纪元编号、词典修订/摘要及配置哈希生成唯一缓存键。"""
+    """组合查询串、纪元编号、词典修订/摘要、配置哈希及结构化规格指纹生成唯一缓存键。"""
     return compute_digest(
         {
             "normalized_query": normalized_query,
@@ -39,6 +40,8 @@ def compute_cache_key(
             "glossary_revision": glossary_revision,
             "glossary_digest": glossary_digest,
             "config_digest": config_digest,
+            # 预填规格参与缓存键：同一品名附带不同预填规格须各自重算，不被旧词图污染
+            "spec_facts_digest": spec_facts_digest,
         }
     )
 
@@ -54,14 +57,16 @@ class LatticeExpander:
         normalized_query: str,
         epoch: EpochRecord,
         config_digest: str,
+        spec_facts_digest: str = "",
     ) -> tuple[dict[str, Any] | None, str, int]:
-        """校验查询缓存：版本一致则命中，若纪元/词典/配置任一指纹漂移则自动作废旧缓存（TRAP-54）。"""
+        """校验查询缓存：版本一致则命中，若纪元/词典/配置/预填规格任一指纹漂移则自动作废旧缓存（TRAP-54）。"""
         expected_key = compute_cache_key(
             normalized_query=normalized_query,
             epoch_id=epoch.epoch_id,
             glossary_revision=epoch.glossary_revision,
             glossary_digest=epoch.glossary_digest,
             config_digest=config_digest,
+            spec_facts_digest=spec_facts_digest,
         )
         existing_rows = self.vault.query_all(
             "SELECT * FROM expansion_cache WHERE normalized_query = ?",
@@ -121,6 +126,8 @@ class LatticeExpander:
         config: ExpansionConfig,
         cache_status: str,
         invalidated_entries: int,
+        spec_facts: tuple[Any, ...] = (),
+        prefilled_hs_codes: tuple[str, ...] = (),
     ) -> ExpansionLattice:
         """构建双语扩展词图并写入绑定当前纪元与配置指纹的 SQLite 缓存。"""
         config_digest = compute_config_digest(config)
@@ -128,10 +135,12 @@ class LatticeExpander:
         seen_node_keys: set[tuple[str, str]] = set()
         hs_hint_weights: dict[str, float] = {}
         matched_synset_ids: list[str] = []
+        # 结构化规格词元（如 3.7V / 15kg）与预填税号不作为普通检索词展开
+        excluded_terms = {span.normalized for span in token_result.spans if span.kind in {"spec_unit", "hs_code", "numeric"}}
 
-        # 1. 原始规范化词元入图
+        # 1. 原始规范化词元入图（跳过规格/税号类词元）
         for span in token_result.spans:
-            if not span.normalized:
+            if not span.normalized or span.normalized in excluded_terms:
                 continue
             key = (span.normalized, "original")
             if key not in seen_node_keys:
@@ -212,6 +221,7 @@ class LatticeExpander:
                             )
 
         lexical_terms = tuple(sorted({node.term for node in nodes}))
+        merged_specs = tuple(spec_facts) if spec_facts else tuple(token_result.spec_facts)
         lattice = ExpansionLattice(
             raw_query=token_result.raw_text,
             normalized_query=token_result.normalized_query,
@@ -226,14 +236,31 @@ class LatticeExpander:
             matched_synsets=tuple(sorted(matched_synset_ids)),
             hs_hint_weights=hs_hint_weights,
             lexical_terms=lexical_terms,
+            spec_facts=merged_specs,
+            prefilled_hs_codes=tuple(prefilled_hs_codes),
         )
 
+        spec_facts_digest = compute_digest(
+            {
+                "specs": [
+                    {
+                        "kind": spec.kind,
+                        "normalized_value": round(spec.normalized_value, 9),
+                        "normalized_unit": spec.normalized_unit,
+                        "source": spec.source,
+                    }
+                    for spec in merged_specs
+                ],
+                "prefilled_hs_codes": list(prefilled_hs_codes),
+            }
+        )
         cache_key = compute_cache_key(
             normalized_query=token_result.normalized_query,
             epoch_id=epoch.epoch_id,
             glossary_revision=epoch.glossary_revision,
             glossary_digest=epoch.glossary_digest,
             config_digest=config_digest,
+            spec_facts_digest=spec_facts_digest,
         )
         with self.vault.transaction() as conn:
             conn.execute(

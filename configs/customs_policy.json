@@ -22,7 +22,10 @@
     "lexical_channel_weight": 0.56,
     "semantic_channel_weight": 0.44,
     "logit_scale": 8.5,
-    "top_k": 5
+    "top_k": 5,
+    "prefill_aligned_boost": 0.03,
+    "prefill_severe_gap": 0.18,
+    "physical_demotion_logit_penalty": 20.0
   },
   "ambiguity_gate": {
     "default_temperature": 1.35,

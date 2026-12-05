@@ -29,7 +29,9 @@
       "title_en": "Solid-state and semi-solid lithium-ion electric accumulators",
       "duty_rate": 0.05,
       "keywords": ["固态锂电池", "半固态电芯", "solid-state", "li-ion", "battery", "ssb", "cell", "高能量密度电芯", "3.85v"],
-      "vector": [0.76, 0.01, 0.48, 0.08, 0.02, 0.01, 0.0, 0.42, 0.01, 0.16, 0.02, 0.04]
+      "vector": [0.76, 0.01, 0.48, 0.08, 0.02, 0.01, 0.0, 0.42, 0.01, 0.16, 0.02, 0.04],
+      "max_weight_kg": 30.0,
+      "max_voltage_v": 60.0
     },
     {
       "hs_code": "8504.41",
@@ -37,7 +39,9 @@
       "title_en": "Silicon carbide static power converters and high-frequency inverters",
       "duty_rate": 0.03,
       "keywords": ["碳化硅光伏逆变器", "碳化硅变流模块", "sic", "solar", "inverter", "static", "converter", "silicon-carbide", "高频逆变"],
-      "vector": [0.18, 0.02, 0.62, 0.06, 0.02, 0.01, 0.0, 0.72, 0.01, 0.24, 0.04, 0.12]
+      "vector": [0.18, 0.02, 0.62, 0.06, 0.02, 0.01, 0.0, 0.72, 0.01, 0.24, 0.04, 0.12],
+      "max_weight_kg": 80.0,
+      "max_voltage_v": 1500.0
     }
   ],
   "transition_queries": [

@@ -100,6 +100,9 @@ class GateDecision:
     ood_flagged: bool
     rejection_reasons: tuple[str, ...] = field(default_factory=tuple)
     calibrated_candidates: tuple[CalibratedCandidate, ...] = field(default_factory=tuple)
+    prefill_alignment: str = "ABSENT"
+    prefill_severe: bool = False
+    physical_disqualifications: tuple[str, ...] = field(default_factory=tuple)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -114,4 +117,7 @@ class GateDecision:
             "ood_flagged": self.ood_flagged,
             "rejection_reasons": list(self.rejection_reasons),
             "calibrated_candidates": [item.to_dict() for item in self.calibrated_candidates],
+            "prefill_alignment": self.prefill_alignment,
+            "prefill_severe": self.prefill_severe,
+            "physical_disqualifications": list(self.physical_disqualifications),
         }

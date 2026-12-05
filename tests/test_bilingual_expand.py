@@ -119,6 +119,31 @@ class TestBilingualExpand(unittest.TestCase):
         self.assertEqual(purged, 1)
         self.assertEqual(self.expand_service.cache_stats()["total_entries"], 0)
 
+    def test_spec_tokens_excluded_from_expansion_and_persisted(self) -> None:
+        """规格与预填税号不当作普通检索词展开，但作为结构化事实进入词图。"""
+        _, lattice = self.expand_service.expand_query(
+            "li-ion batt 3.7V 15kg 8507.60", prefilled_hs_codes=("8507.60",)
+        )
+        self.assertNotIn("3.7v", lattice.lexical_terms)
+        self.assertNotIn("15kg", lattice.lexical_terms)
+        self.assertNotIn("8507.60", lattice.lexical_terms)
+        kinds = {fact.kind for fact in lattice.spec_facts}
+        self.assertEqual(kinds, {"voltage", "weight"})
+        self.assertEqual(lattice.prefilled_hs_codes, ("8507.60",))
+
+    def test_prefill_spec_change_invalidates_cache(self) -> None:
+        """同一品名附带不同预填规格时必须隔离缓存，避免旧词图/规格污染。"""
+        from freight_hs_query.token_offsets.span_tokenizer import spec_fact_from_value
+
+        _, first = self.expand_service.expand_query("li-ion batt 3.7V")
+        _, second = self.expand_service.expand_query(
+            "li-ion batt 3.7V", prefill_specs=(spec_fact_from_value("weight", 40.0, "kg"),)
+        )
+        self.assertEqual(first.cache_status, "MISS")
+        # 规格变化导致缓存键变化，不能命中旧条目
+        self.assertNotEqual(second.cache_status, "HIT")
+        self.assertEqual(len(second.spec_facts), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

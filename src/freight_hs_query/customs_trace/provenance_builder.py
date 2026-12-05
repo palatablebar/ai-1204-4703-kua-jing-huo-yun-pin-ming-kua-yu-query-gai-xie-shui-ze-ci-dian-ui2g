@@ -78,6 +78,13 @@ class ProvenanceBuilder:
             matched_synsets=lattice.matched_synsets,
             expanded_terms=lattice.lexical_terms,
             hs_hint_weights=dict(lattice.hs_hint_weights),
+            spec_facts=tuple(
+                fact.to_dict() for fact in lattice.spec_facts
+            ),
+            prefilled_hs_codes=lattice.prefilled_hs_codes,
+            prefill_alignment=gate_decision.prefill_alignment,
+            prefill_severe=gate_decision.prefill_severe,
+            physical_disqualifications=gate_decision.physical_disqualifications,
         )
 
         cal_by_code = {
@@ -108,6 +115,13 @@ class ProvenanceBuilder:
         if not epoch_proof.is_consistent:
             if "EPOCH_DRIFT_DETECTED" not in reasons:
                 reasons.append("EPOCH_DRIFT_DETECTED")
+            final_decision = "MANUAL_REVIEW"
+            final_manual = True
+            final_recommended = None
+        # 预填税号与品名主判严重背离属于不可自动放行的硬约束，追踪单层再次兜底拦截
+        if gate_decision.prefill_severe and final_decision != "MANUAL_REVIEW":
+            if "PREFILL_NAME_SEVERE_DISAGREE" not in reasons:
+                reasons.append("PREFILL_NAME_SEVERE_DISAGREE")
             final_decision = "MANUAL_REVIEW"
             final_manual = True
             final_recommended = None

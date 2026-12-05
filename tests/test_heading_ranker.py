@@ -12,6 +12,7 @@ from freight_hs_query.heading_ranker.service import HeadingRankerService
 from freight_hs_query.tariff_glossary.contracts import SynonymEdge
 from freight_hs_query.tariff_glossary.service import TariffGlossaryService
 from freight_hs_query.token_offsets.service import TokenOffsetService
+from freight_hs_query.token_offsets.span_tokenizer import spec_fact_from_value
 
 
 def _naive_linear_fusion(
@@ -146,6 +147,102 @@ class TestHeadingRanker(unittest.TestCase):
         self.assertEqual(ranking.max_semantic_cosine, 0.0)
         self.assertEqual(ranking.lexical_coverage, 0.0)
         self.assertAlmostEqual(sum(c.raw_probability for c in ranking.candidates), 1.0, places=6)
+
+    def _run(self, query: str, **expand_kwargs: object) -> "RankingResult":
+        _, lattice = self.expand_service.expand_query(query, **expand_kwargs)
+        return self.ranker.rank_for_lattice(lattice)
+
+    def test_physical_ceiling_demotes_candidate_beyond_high_confidence(self) -> None:
+        """重量超出税目容量上限时，该候选降级、失去高置信排位资格并被挤出 Top1。"""
+        # 手工注入一条 30kg 上限的 8507.60 税目，模拟物理上限字段
+        self.vault.upsert_headings(
+            "HS-2025-CN",
+            [
+                {
+                    "hs_code": "8507.60",
+                    "title_zh": "锂离子蓄电池",
+                    "title_en": "Lithium-ion electric accumulators",
+                    "duty_rate": 0.08,
+                    "keywords": ["锂离子蓄电池", "li-ion", "battery", "3.7v"],
+                    "vector": [0.98, 0.02, 0.05],
+                    "max_weight_kg": 30.0,
+                }
+            ],
+        )
+        # 预填 35kg 规格参与缓存键与排序（超出 30kg 上限）
+        _, lattice = self.expand_service.expand_query(
+            "Li-ion电池 3.7V 便携设备用锂电芯",
+            prefill_specs=(spec_fact_from_value("weight", 35.0, "kg"),),
+        )
+        ranking = self.ranker.rank_for_lattice(lattice)
+
+        battery = next(c for c in ranking.candidates if c.hs_code == "8507.60")
+        self.assertFalse(battery.eligible_for_high_confidence)
+        self.assertIn("WEIGHT_EXCEEDS_HEADING_LIMIT", " ".join(battery.physical_violations))
+        self.assertNotEqual(ranking.candidates[0].hs_code, "8507.60")
+
+    def test_physical_ceiling_within_limit_stays_eligible(self) -> None:
+        """重量未超上限时该候选保持高置信排位资格并居首位。"""
+        self.vault.upsert_headings(
+            "HS-2025-CN",
+            [
+                {
+                    "hs_code": "8507.60",
+                    "title_zh": "锂离子蓄电池",
+                    "title_en": "Lithium-ion electric accumulators",
+                    "duty_rate": 0.08,
+                    "keywords": ["锂离子蓄电池", "li-ion", "battery", "3.7v"],
+                    "vector": [0.98, 0.02, 0.05],
+                    "max_weight_kg": 30.0,
+                }
+            ],
+        )
+        _, lattice = self.expand_service.expand_query(
+            "Li-ion电池 3.7V 便携设备用锂电芯",
+            prefill_specs=(spec_fact_from_value("weight", 20.0, "kg"),),
+        )
+        ranking = self.ranker.rank_for_lattice(lattice)
+        battery = next(c for c in ranking.candidates if c.hs_code == "8507.60")
+        self.assertTrue(battery.eligible_for_high_confidence)
+        self.assertEqual(battery.physical_violations, ())
+        self.assertEqual(ranking.candidates[0].hs_code, "8507.60")
+
+    def test_prefill_aligned_boost_without_overtaking_name_judgement(self) -> None:
+        """预填税号与品名主判一致时仅作小幅提速，且不改变品名主判 Top1。"""
+        _, lattice = self.expand_service.expand_query(
+            "Li-ion电池 3.7V 便携设备用锂电芯", prefilled_hs_codes=("8507.60",)
+        )
+        ranking = self.ranker.rank_for_lattice(lattice)
+        self.assertEqual(ranking.prefilled_hs_codes, ("8507.60",))
+        self.assertEqual(ranking.prefill_alignment, "ALIGNED")
+        self.assertFalse(ranking.prefill_severe)
+        self.assertEqual(ranking.candidates[0].hs_code, "8507.60")
+        self.assertEqual(ranking.candidates[0].prefill_role, "ALIGNED")
+        self.assertIn("PREFILL_ALIGNED_BOOST", ranking.candidates[0].demotion_reasons)
+
+    def test_prefill_severe_disagreement_flags_and_does_not_overtake(self) -> None:
+        """预填税号与品名主判严重背离时标记 SEVERE_DISAGREE，且错报候选不得反超品名主判。"""
+        _, lattice = self.expand_service.expand_query(
+            "Li-ion电池 3.7V 便携设备用锂电芯", prefilled_hs_codes=("7318.15",)
+        )
+        ranking = self.ranker.rank_for_lattice(lattice)
+        self.assertEqual(ranking.prefill_alignment, "SEVERE_DISAGREE")
+        self.assertTrue(ranking.prefill_severe)
+        # 品名主判（电池）仍应为 Top1，预填锚定的螺钉税目不得反超
+        self.assertEqual(ranking.candidates[0].hs_code, "8507.60")
+        screw = next((c for c in ranking.candidates if c.hs_code == "7318.15"), None)
+        if screw is not None:
+            self.assertGreater(screw.rank, 1)
+
+    def test_prefill_unknown_code_marks_severe(self) -> None:
+        """预填税号不在当前纪元目录时标记 UNMATCHED 并视为严重背离。"""
+        _, lattice = self.expand_service.expand_query(
+            "Li-ion电池 3.7V 便携设备用锂电芯", prefilled_hs_codes=("9999.99",)
+        )
+        ranking = self.ranker.rank_for_lattice(lattice)
+        self.assertEqual(ranking.prefill_alignment, "UNMATCHED")
+        self.assertTrue(ranking.prefill_severe)
+        self.assertEqual(ranking.candidates[0].hs_code, "8507.60")
 
 
 if __name__ == "__main__":

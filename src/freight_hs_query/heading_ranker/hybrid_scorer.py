@@ -16,6 +16,62 @@ from freight_hs_query.heading_ranker.contracts import (
 TERM_SPLIT_RE = re.compile(r"[^0-9a-zA-Z\u4e00-\u9fff+\-\.%]+")
 
 
+def _optional_number(value: Any) -> float | None:
+    """将税目行中的可缺省物理上限转换为 float，空值返回 None。"""
+    if value is None or value == "":
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _term_in_tf(term: str, tf_map: dict[str, int]) -> bool:
+    """判定查询词是否命中税目词表（含长度≥3的包含式匹配）。"""
+    if term in tf_map:
+        return True
+    if len(term) >= 3:
+        return any(
+            len(doc_t) >= 3 and (doc_t in term or term in doc_t)
+            for doc_t in tf_map
+        )
+    return False
+
+
+def name_relevance_ratio(code: str, doc_tf: dict[str, dict[str, int]], original_terms: tuple[str, ...]) -> float:
+    """计算税目名称与查询品名主词（不含规格/税号）的匹配覆盖率，作为品名主判相关性。"""
+    meaningful = [t for t in original_terms if len(t) >= 2]
+    if not meaningful:
+        return 0.0
+    tf_map = doc_tf[code]
+    hit = sum(1 for term in meaningful if _term_in_tf(term, tf_map))
+    return hit / len(meaningful)
+
+
+def compute_physical_violations(
+    spec_facts: tuple[Any, ...],
+    max_weight_kg: float | None,
+    max_voltage_v: float | None,
+) -> tuple[str, ...]:
+    """核对结构化规格是否超出税目物理容量上限，返回违规原因码（如重量/电压超限）。"""
+    violations: list[str] = []
+    for fact in spec_facts:
+        kind = fact.kind
+        value = float(fact.normalized_value)
+        if kind == "weight" and max_weight_kg is not None:
+            # normalized_value 以克计，税目上限以千克计
+            if value / 1000.0 > float(max_weight_kg) + 1e-9:
+                violations.append(
+                    f"WEIGHT_EXCEEDS_HEADING_LIMIT:{value / 1000.0:.6g}kg>{float(max_weight_kg):.6g}kg"
+                )
+        elif kind == "voltage" and max_voltage_v is not None:
+            if value > float(max_voltage_v) + 1e-9:
+                violations.append(
+                    f"VOLTAGE_EXCEEDS_HEADING_LIMIT:{value:.6g}v>{float(max_voltage_v):.6g}v"
+                )
+    return tuple(violations)
+
+
 def stable_logsumexp(logits: list[float] | tuple[float, ...]) -> float:
     """数值稳定 LogSumExp，避免大数值溢出与极小值下溢（TRAP-31）。"""
     if not logits:
@@ -172,8 +228,15 @@ class HybridHeadingScorer:
         weighted_query_terms: dict[str, float],
         hs_hint_weights: dict[str, float],
         original_terms: tuple[str, ...],
+        spec_facts: tuple[Any, ...] = (),
+        prefilled_hs_codes: tuple[str, ...] = (),
     ) -> RankingResult:
-        """对指定纪元的全部 HS 税目计算 BM25、双语语义余弦相似度、RRF/分位数融合分与稳定后验分布。"""
+        """对指定纪元的全部 HS 税目计算 BM25、双语语义余弦相似度、RRF/分位数融合分与稳定后验分布。
+
+        在融合打分之外，额外执行两段安全约束：
+        - 物理上限：若查询重量/电压超出某税目容量上限，该候选降级并失去高置信排位资格；
+        - 预填税号防护：预填税号仅作加性提速信号，须与品名主判核对，严重背离时不自动放行。
+        """
         if not heading_rows:
             return RankingResult(
                 epoch_id=epoch_id,
@@ -184,6 +247,11 @@ class HybridHeadingScorer:
                 logsumexp_value=float("-inf"),
                 candidates=(),
                 all_logits=(),
+                prefilled_hs_codes=tuple(prefilled_hs_codes),
+                prefill_alignment="ABSENT" if not prefilled_hs_codes else "UNMATCHED",
+                spec_facts=tuple(
+                    fact.to_dict() if hasattr(fact, "to_dict") else dict(fact) for fact in spec_facts
+                ),
             )
 
         doc_terms: dict[str, list[str]] = {}
@@ -274,14 +342,72 @@ class HybridHeadingScorer:
 
         # 3. 异构 RRF + 分位数校准融合与数值稳定归一化
         fused_details = self.fuse_heterogeneous_channels(bm25_scores, semantic_scores)
-        ordered_codes = sorted(
-            [str(row["hs_code"]) for row in heading_rows],
-            key=lambda c: (-fused_details[c]["fused_score"], -bm25_scores[c], -semantic_scores[c], c),
+        row_by_code = {str(row["hs_code"]): row for row in heading_rows}
+        all_codes = [str(row["hs_code"]) for row in heading_rows]
+
+        # 3a. 结构化规格的物理上限核对：超限候选降级并失去高置信排位资格
+        phys_violations: dict[str, tuple[str, ...]] = {}
+        for code in all_codes:
+            row = row_by_code[code]
+            phys_violations[code] = compute_physical_violations(
+                spec_facts,
+                _optional_number(row.get("max_weight_kg")),
+                _optional_number(row.get("max_voltage_v")),
+            )
+
+        # 3b. 预填税号与品名主判对齐核验：量级越界或名称严重背离则阻断自动放行
+        prefill_eval = self._evaluate_prefill(
+            prefilled_hs_codes=prefilled_hs_codes,
+            all_codes=all_codes,
+            doc_tf=doc_tf,
+            original_terms=original_terms,
+            semantic_scores=semantic_scores,
+            phys_violations=phys_violations,
+            fused_details=fused_details,
         )
-        all_logits = [fused_details[c]["fused_logit"] for c in ordered_codes]
+        code_prefill_role: dict[str, str] = prefill_eval["roles"]
+
+        # 3c. 计算每个候选的最终融合分（预填对齐加性提速）、降级后 logit 与排序
+        final_fused: dict[str, float] = {}
+        final_logit: dict[str, float] = {}
+        demotion_reasons: dict[str, tuple[str, ...]] = {}
+        eligible: dict[str, bool] = {}
+        penalty = float(self.config.physical_demotion_logit_penalty)
+        top_before_logit = max(fused_details[c]["fused_logit"] for c in all_codes)
+        for code in all_codes:
+            base_fused = fused_details[code]["fused_score"]
+            boost = 0.0
+            if code_prefill_role.get(code) == "ALIGNED":
+                boost = float(self.config.prefill_aligned_boost)
+            fused_score = min(1.0, base_fused + boost)
+            roles = []
+            if boost > 0.0:
+                roles.append("PREFILL_ALIGNED_BOOST")
+            if phys_violations[code]:
+                roles.extend(phys_violations[code])
+            demotion_reasons[code] = tuple(roles)
+            is_eligible = not phys_violations[code]
+            eligible[code] = is_eligible
+            logit = fused_score * float(self.config.logit_scale)
+            if not is_eligible:
+                # 降级：将 logit 压到远低于最高候选，排除高置信排位并压缩后验概率
+                logit = min(logit, top_before_logit - penalty)
+            final_fused[code] = fused_score
+            final_logit[code] = logit
+
+        ordered_codes = sorted(
+            all_codes,
+            key=lambda c: (
+                0 if eligible[c] else 1,
+                -final_fused[c],
+                -bm25_scores[c],
+                -semantic_scores[c],
+                c,
+            ),
+        )
+        all_logits = [final_logit[c] for c in ordered_codes]
         lse_val = stable_logsumexp(all_logits)
         probs = stable_softmax(all_logits, temperature=1.0)
-        row_by_code = {str(row["hs_code"]): row for row in heading_rows}
 
         candidates: list[HeadingCandidate] = []
         top_limit = max(1, int(self.config.top_k))
@@ -301,10 +427,16 @@ class HybridHeadingScorer:
                     semantic_rank=detail["semantic_rank"],
                     lexical_quantile=detail["lexical_quantile"],
                     semantic_quantile=detail["semantic_quantile"],
-                    fused_score=detail["fused_score"],
-                    fused_logit=detail["fused_logit"],
+                    fused_score=final_fused[code],
+                    fused_logit=final_logit[code],
                     raw_probability=probs[idx - 1],
                     matched_terms=tuple(matched_terms_by_code[code]),
+                    max_weight_kg=_optional_number(row.get("max_weight_kg")),
+                    max_voltage_v=_optional_number(row.get("max_voltage_v")),
+                    physical_violations=phys_violations[code],
+                    eligible_for_high_confidence=eligible[code],
+                    demotion_reasons=demotion_reasons[code],
+                    prefill_role=code_prefill_role.get(code, "none"),
                 )
             )
 
@@ -325,4 +457,100 @@ class HybridHeadingScorer:
             logsumexp_value=lse_val,
             candidates=tuple(candidates),
             all_logits=tuple(all_logits),
+            prefilled_hs_codes=tuple(prefilled_hs_codes),
+            prefill_alignment=prefill_eval["alignment"],
+            prefill_name_relevance=prefill_eval["prefill_relevance"],
+            top_candidate_name_relevance=prefill_eval["top_relevance"],
+            prefill_semantic_cosine=prefill_eval["prefill_cosine"],
+            prefill_severe=prefill_eval["severe"],
+            spec_facts=tuple(
+                fact.to_dict() if hasattr(fact, "to_dict") else dict(fact) for fact in spec_facts
+            ),
+            physical_disqualifications=tuple(
+                f"{code}:{reason}" for code in all_codes for reason in phys_violations[code]
+            ),
         )
+
+    def _evaluate_prefill(
+        self,
+        prefilled_hs_codes: tuple[str, ...],
+        all_codes: list[str],
+        doc_tf: dict[str, dict[str, int]],
+        original_terms: tuple[str, ...],
+        semantic_scores: dict[str, float],
+        phys_violations: dict[str, tuple[str, ...]],
+        fused_details: dict[str, dict[str, float]],
+    ) -> dict[str, Any]:
+        """核验预填税号与品名主判一致性，并判定其与最终 Top 候选的对齐关系。"""
+        result: dict[str, Any] = {
+            "alignment": "ABSENT",
+            "roles": {},
+            "prefill_relevance": None,
+            "top_relevance": None,
+            "prefill_cosine": None,
+            "severe": False,
+        }
+        if not prefilled_hs_codes:
+            return result
+
+        code_set = {c for c in all_codes}
+        known = [c for c in prefilled_hs_codes if c in code_set]
+        unknown = [c for c in prefilled_hs_codes if c not in code_set]
+
+        prefill_relevance = max(
+            (name_relevance_ratio(c, doc_tf, original_terms) for c in known), default=0.0
+        )
+        prefill_cosine = max((float(semantic_scores.get(c, 0.0)) for c in known), default=0.0)
+
+        # 品名主判：按融合分（未含预填提速与物理降级）确定的名词面最高税目；
+        # 物理越限是独立维度，不得抹去品名证据，故此处不排除物理越限候选
+        top_nominal = max(
+            all_codes, key=lambda c: (fused_details[c]["fused_score"], -len(c), c)
+        )
+        top_relevance = name_relevance_ratio(top_nominal, doc_tf, original_terms)
+
+        roles: dict[str, str] = {}
+        severe = False
+        if not known:
+            result.update(
+                alignment="UNMATCHED",
+                roles=roles,
+                prefill_relevance=0.0,
+                top_relevance=top_relevance,
+                prefill_cosine=0.0,
+                severe=True,
+            )
+            return result
+
+        gap = top_relevance - prefill_relevance
+        if gap > float(self.config.prefill_severe_gap) and prefill_relevance < top_relevance:
+            severe = True
+
+        for code in known:
+            if phys_violations.get(code):
+                roles[code] = "PHYSICAL_DISQUALIFIED"
+            elif severe:
+                roles[code] = "SEVERE_DISAGREE"
+            elif prefill_relevance >= top_relevance - 1e-9 or code == top_nominal:
+                roles[code] = "ALIGNED"
+            else:
+                roles[code] = "WEAK_DISAGREE"
+        for code in unknown:
+            roles[code] = "UNMATCHED"
+
+        if severe:
+            alignment = "SEVERE_DISAGREE"
+        elif any(r == "ALIGNED" for r in roles.values()):
+            alignment = "ALIGNED"
+        else:
+            alignment = "WEAK_DISAGREE"
+
+        result.update(
+            alignment=alignment,
+            roles=roles,
+            prefill_relevance=round(prefill_relevance, 6),
+            top_relevance=round(top_relevance, 6),
+            prefill_cosine=round(prefill_cosine, 6),
+            severe=severe,
+        )
+        return result

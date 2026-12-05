@@ -30,8 +30,9 @@ PYTHONPATH=src python3 -m freight_hs_query.cli demo
 # 运行脏数据与降级场景（组合字符偏移、高歧义竞争、OOD 未知新品名与空串显式拒识）
 PYTHONPATH=src python3 -m freight_hs_query.cli degraded
 
-# 执行单条报关品名跨语改写与排序
+# 执行单条报关品名跨语改写与排序（货主预填税号仅作提速信号，重量/电压按税目物理上限核验）
 PYTHONPATH=src python3 -m freight_hs_query.cli rewrite --seed --query "Li-ion电池 3.7V/２０００ｍＡｈ 便携设备用锂电芯"
+PYTHONPATH=src python3 -m freight_hs_query.cli rewrite --seed --query "Li-ion电池 3.7V 便携设备用锂电芯" --prefilled-hs-code 8507.60 --weight-kg 2.5 --voltage-v 3.7
 
 # 启动内置多线程 HTTP JSON 服务（容器内监听 8000，compose 映射宿主机 18203）
 PYTHONPATH=src python3 -m freight_hs_query.server --host 0.0.0.0 --port 8000

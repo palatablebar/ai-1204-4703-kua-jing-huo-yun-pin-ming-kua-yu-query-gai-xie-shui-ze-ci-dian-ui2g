@@ -22,7 +22,7 @@ from freight_hs_query.effective_epoch.contracts import (
 ROUTE_TABLE: tuple[dict[str, str], ...] = (
     {"method": "GET", "path": "/healthz", "summary": "服务健康检查与活跃税则纪元探针"},
     {"method": "GET", "path": "/routes", "summary": "列出全部 HTTP JSON 路由"},
-    {"method": "POST", "path": "/api/rewrite", "summary": "报关品名切分、双语扩展、HS 融合排序与校准拒识"},
+    {"method": "POST", "path": "/api/rewrite", "summary": "报关品名切分、双语扩展、HS 融合排序与校准拒识（支持预填税号/重量/电压）"},
     {"method": "GET", "path": "/api/epochs", "summary": "查询全部税则纪元及版本状态"},
     {"method": "POST", "path": "/api/epochs", "summary": "登记新税则纪元并检测生效窗重叠"},
     {"method": "POST", "path": "/api/epochs/activate", "summary": "带乐观锁版本号激活税则纪元"},
@@ -125,10 +125,15 @@ def dispatch_request(
                 include_sub_tokens=bool(raw_cfg.get("include_sub_tokens", True)),
             )
         try:
+            prefill = payload.get("prefilled") if isinstance(payload.get("prefilled"), dict) else {}
             result = runtime.process_declaration(
                 raw_query=str(payload["query"]),
                 declaration_id=str(payload.get("declaration_id", "DEC-API")),
                 expansion_config=exp_cfg,
+                prefilled_hs_code=payload.get("prefilled_hs_code", prefill.get("hs_code")),
+                prefilled_weight_kg=payload.get("weight_kg", prefill.get("weight_kg")),
+                prefilled_voltage_v=payload.get("voltage_v", prefill.get("voltage_v")),
+                prefilled_hs_codes=payload.get("prefilled_hs_codes", prefill.get("hs_codes")),
             )
             return HTTPStatus.OK, result
         except EpochNotFoundError as exc:

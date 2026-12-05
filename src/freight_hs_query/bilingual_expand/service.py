@@ -12,12 +12,28 @@ from freight_hs_query.bilingual_expand.lattice_expander import (
     LatticeExpander,
     compute_config_digest,
 )
-from freight_hs_query.core.tariff_vault import TariffVault
+from freight_hs_query.core.tariff_vault import TariffVault, compute_digest
 from freight_hs_query.effective_epoch.contracts import EpochRecord
 from freight_hs_query.effective_epoch.service import EffectiveEpochService
 from freight_hs_query.tariff_glossary.service import TariffGlossaryService
-from freight_hs_query.token_offsets.contracts import TokenizationResult
+from freight_hs_query.token_offsets.contracts import SpecFact, TokenizationResult
 from freight_hs_query.token_offsets.service import TokenOffsetService
+
+
+def _merge_spec_facts(
+    prefill_specs: tuple[SpecFact, ...],
+    query_specs: tuple[SpecFact, ...],
+) -> tuple[SpecFact, ...]:
+    """合并预填规格与查询内自抽取规格，按 (种类, 归一数值, 归一单位) 去重。"""
+    merged: list[SpecFact] = []
+    seen: set[tuple[str, float, str]] = set()
+    for fact in tuple(prefill_specs) + tuple(query_specs):
+        key = (fact.kind, round(float(fact.normalized_value), 9), fact.normalized_unit)
+        if key in seen:
+            continue
+        seen.add(key)
+        merged.append(fact)
+    return tuple(merged)
 
 
 class BilingualExpandService:
@@ -55,17 +71,38 @@ class BilingualExpandService:
         config: ExpansionConfig | None = None,
         token_result: TokenizationResult | None = None,
         epoch: EpochRecord | None = None,
+        prefill_specs: tuple[Any, ...] = (),
+        prefilled_hs_codes: tuple[str, ...] = (),
     ) -> tuple[TokenizationResult, ExpansionLattice]:
-        """执行切分、版本化缓存校验与双语词图扩展。"""
+        """执行切分、版本化缓存校验与双语词图扩展；预填规格与税号参与缓存键并透传下游。"""
         active_epoch = epoch or self.epoch_service.get_active_epoch()
         effective_cfg = config or self.default_config
         cfg_digest = compute_config_digest(effective_cfg)
         tokens = token_result or self.token_service.tokenize(raw_query)
 
+        # 查询内自抽取规格与报关单预填规格合并（预填优先去重），一并参与缓存键与物理上限核验
+        merged_specs = _merge_spec_facts(tuple(prefill_specs), tuple(tokens.spec_facts))
+        # 缓存键只绑定规格的规范化物理量（种类/数值/单位/来源），与全角/偏移差异无关
+        spec_facts_digest = compute_digest(
+            {
+                "specs": [
+                    {
+                        "kind": spec.kind,
+                        "normalized_value": round(spec.normalized_value, 9),
+                        "normalized_unit": spec.normalized_unit,
+                        "source": spec.source,
+                    }
+                    for spec in merged_specs
+                ],
+                "prefilled_hs_codes": list(prefilled_hs_codes),
+            }
+        )
+
         cached_payload, cache_status, invalidated_cnt = self._expander.inspect_or_invalidate_cache(
             normalized_query=tokens.normalized_query,
             epoch=active_epoch,
             config_digest=cfg_digest,
+            spec_facts_digest=spec_facts_digest,
         )
         if cached_payload is not None and cache_status == "HIT":
             lattice = ExpansionLattice.from_cached_payload(
@@ -88,6 +125,8 @@ class BilingualExpandService:
             config=effective_cfg,
             cache_status=cache_status,
             invalidated_entries=invalidated_cnt,
+            spec_facts=merged_specs,
+            prefilled_hs_codes=prefilled_hs_codes,
         )
         return tokens, lattice
 
